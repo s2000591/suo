@@ -1,8 +1,53 @@
-# Suo 0.1.0
+# Suo 0.2.0
 
 Suo on 12-ääninen ambient-syntetisaattori (VST3 ja standalone). Jokainen soiva sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
 
-## Aloita tästä
+## Uutta versiossa 0.2.0
+
+Aloita **Kasteesta**. Pidä matalaa sointua pitkään, vedä hiirellä sammaleella ja kuuntele, miten pinta vastaa. Nosta **Lähikuvaa** kuullaksesi askeleet läheltä. Presetti **Suurennuslasi** jättää kuuluviin pelkän akustisen pinnan. Myös siihen tarvitaan koskettimia. Pieneliöt muuttavat sointia ja tilaa, sävelet soitat itse.
+
+Ensimmäiset yhdeksän presettiä säilyttävät aiemman sointinsa. Avaa niissä ensin Karheus tai Usva. Jos haluat kuulla sammalen, nosta vähintään yhtä kolmesta pintasäätimestä. Pelkkä kartan liike ei vielä kuulu.
+
+| Säädin | Mitä kuulet |
+|---|---|
+| Karheus | Perussävel väistyy hieman. Liikkuva painotus tuo esiin jopa 18 osasäveltä. |
+| Usva | Neljä kohinaresonanssia seuraa perussäveltä sekä kolmatta, kuudetta ja yhdettätoista osasäveltä. |
+| Mureneminen | Ylä-äänet himmenevät eri tahdissa ja kohina voimistuu. Kokeile Karheuden kanssa. |
+| Yhteisresonanssi | Korostaa painettujen ja hiipuvien äänten lähes yhteisiä osasäveliä. Kokeile oktaavia tai kvinttiä ja vapauta toinen ääni. |
+| Vuorovaikutus | Vedenpaine, kuplat ja parven liike vaikuttavat toisiinsa. |
+| Levottomuus | Muuttaa kävelyn, hyppyjen ja väijymisen aikamittakaavaa. |
+| Akustinen | Askeleet ja hypyt herättävät pehmeästi syttyviä, soitettuun ääneen viritettyjä rapinoita. |
+| Spektraalinen | Kosteus, painaumat, polut ja ravinto muuttavat osasävelten keskinäisiä voimakkuuksia. |
+| Modulaatio | Ohjaa parvea, korennon liikettä ja kuplia ilman erillistä ääntä. |
+| Lähikuva | Häivyttää muun soinnin ja nostaa Akustinen-reittiä. Täysillä vain se kuuluu. Jos Akustinen on nollassa, tuloksena on hiljaisuus. |
+
+### Pieneliöt
+
+32 × 32 ruudun sammal päivittyy 25 kertaa sekunnissa myös ikkunan ollessa kiinni. Reunat jatkuvat vastakkaiselle laidalle. Jokainen sävel vaikuttaa yhteen kahdeksasta kaistasta. Vedenpaine muuttaa paikallista kosteutta. Värähtely etenee naapuriruutuihin. Sinivihreä on märkää sammalta, oliivinvihreä kuivempaa ja kulta polkuja. Vaaleat välähdykset näyttävät tärinän. Kartan värit vastaavat kunkin lajin määräsäädintä.
+
+- Hyppyhäntäiset hakeutuvat kosteaan. Voimakas värähdys voi käynnistää ketjureaktion.
+- Kovakuoriaisen askel painaa sammalta kasaan. Painauma kerää kosteutta ja oikenee hitaasti.
+- Muurahaiset etsivät ravintoa. Polut haihtuvat nopeasti vedessä.
+- Sammalpunkit syövät hitaasti. Ravinnon uusiutuminen kestää minuutteja.
+- Hämähäkit väijyvät vilkkailla reiteillä. Syöksy pysäyttää hetkeksi lähistön kulkijoita.
+
+Pinta on soitinmalli. Enintään sata yksilöä toimii omassa tahdissaan. Tila tallentaa määrät ja säätimet. Yksilöiden sijainnit ja sammalen jäljet alkavat alusta kun moottori valmistellaan uudelleen. Myös vanhaan 0.1.0-tilaan palatessa uudet äänireitit sulkeutuvat. Tason automaatio säilyttää alkuperäisen tunnisteen ja indeksin.
+
+### Uudet presetit
+
+| Presetti | Kuunteluvinkki |
+|---|---|
+| Kaste | Kokeile ensin kaikkia kolmea pintareittiä yhdessä ja sulje ne sitten. |
+| Kuiva mätäs | Kuuntele purevaa, kuivaa pintaa ja polkujen rapinaa. |
+| Huurre | Kohinan sävelkorkeus seuraa sointua. |
+| Hyppyhäntäiset | Kosketa karttaa hiirellä ja kuuntele ryöpsähdyksiä. |
+| Maan alla | Tumma pohja, hitaat painaumat ja pitkä häntä. |
+| Seitti | Vilkas pinta liikuttaa myös ilmassa olevaa parvea. |
+| Saran terä | Avoin, nopea ja yläsävelrikas sointi. |
+| Sammalyö | Anna pitkän soinnun elää vähintään puoli minuuttia. |
+| Suurennuslasi | Pelkät askeleet. Laske Lähikuvaa tuodaksesi soinnun takaisin. |
+
+## Alkuperäiset sointivärit
 
 Valitse **Halla** ja pidä sointua 15–30 sekuntia. Seuraa vedenpainetta. Avaa pintaa modulaatiopyörällä ja päästä koskettimet ylös eri aikoina. Vertaa samaa soittoa ensin **Mustavedellä** ja sitten **Lasisiivillä**. Sustain-pedaali toimii normaalisti, pitch bend liikkuu ±2 puolisävelaskelta. Presetin vaihto säilyttää lähtötason.
 
