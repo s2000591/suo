@@ -29,7 +29,8 @@ static void ecology(){
     check(m.field[0].wave<.001f && m.field[0].dent>.1f);
 }
 static std::vector<float> sample(bog::Patch p,int block=173,bool chord=true,bool touch=false){
-    bog::Bog engine;engine.set(p);engine.prepare(32000);
+    auto heap=std::make_unique<bog::Bog>();auto& engine=*heap; // Windows has a 1 MB stack
+    engine.set(p);engine.prepare(32000);
     engine.noteOn(48,.8f);
     if(chord)engine.noteOn(60,.7f);
     if(touch)engine.disturb(0);
@@ -85,17 +86,21 @@ static void binaural(){
         check(firstLeft>=256&&firstRight>firstLeft&&height>.05);
     }
 }
-static void mixer(float amount){
+static void mixer(float amount,float wild){
     using namespace bog;
     // A disconnected send always returns to Main. Summed stems reconstruct
     // the dry mix, even for headphone rendering and discontiguous outputs.
     constexpr int n=193;
     for(bool phones:{false,true}){
         auto patch=scenes[18].values;patch[ferocity]=amount;patch[space]=0;patch[attack]=.12f;
+        const bool own=wild>0;const int used=own?int(stems):int(residents);
+        patch[freedom]=wild;patch[snipe]=patch[recall]=wild;patch[frogs]=wild;
+        Peat::Memory memory;memory.deep[43]=memory.deep[62]=1;
         Mixer mix;mix.headphones=phones;
         auto make=[&](){
             auto b=std::make_unique<Bog>();
             b->set(patch);b->mixer(mix);b->prepare(44100);
+            if(own)b->restore(memory);
             b->noteOn(50,.75f);b->noteOn(57,.68f);
             return b;
         };
@@ -110,6 +115,8 @@ static void mixer(float amount){
             if(block==150||block==340||block==500){
                 for(auto* engine:{full.get(),split.get(),fallback.get()})engine->invite(block==150?int(mosquito):block==340?int(gas):ground+Moss::spider);
             }
+            if(own&&(block==20||block==60))for(auto* engine:{full.get(),split.get(),fallback.get()})
+                for(int k=residents;k<stems;k++)engine->invite(k);
             full->render(al,ar,n,.5f);
             split->render(bl,br,n,.5f,out);
             fallback->render(cl,cr,n,.5f);
@@ -124,7 +131,9 @@ static void mixer(float amount){
                 check(std::abs(al[i]-bl[i])<.00002f&&std::abs(ar[i]-br[i])<.00002f);
             }
         }
-        for(double energy:sum)check(energy>1.e-9);
+        for(int k=0;k<used;k++)check(sum[k]>1.e-9);
+        for(int k=used;k<stems;k++)check(sum[k]==0);
+        if(own)continue; // free animals go on without notes
         split->panic();split->render(bl,br,n,1,out);
         for(auto& bus:out)for(int j=0;j<n;j++)check(bus.l[j]==0&&bus.r[j]==0);
         // Missing and non-selected sources must never leak to a different bus.
@@ -237,15 +246,80 @@ static void interpretation(){
     }
 }
 
+static double loud(bog::Bog& e,float seconds,float rate=32000){
+    static float l[320],r[320];double sum=0;long n=0;
+    for(int i=0;i<int(seconds*rate/320);i++){
+        e.render(l,r,320,1);
+        for(int j=0;j<320;j++){check(std::isfinite(l[j])&&std::abs(l[j])<=.871f&&std::abs(r[j])<=.871f);sum+=l[j]*l[j]+r[j]*r[j];n+=2;}
+    }
+    return std::sqrt(sum/n);
+}
+static void remembering(){
+    using namespace bog;
+    for(int i=0;i<24;i++)for(int k=recall;k<count;k++)check(scenes[i].values[k]==0);
+    Peat peat;peat.hush();
+    for(int i=0;i<8*25;i++){peat.press(50,.7f,.04f);peat.settle(.04f);}
+    for(int i=0;i<30*25;i++)peat.settle(.04f);
+    const float sunk=peat.memory.deep[50];
+    check(sunk>.3f&&peat.memory.fresh[50]<.03f);
+    for(int i=0;i<240*25;i++)peat.settle(.04f);
+    check(peat.memory.deep[50]<.6f*sunk&&peat.memory.deep[50]>.4f*sunk);
+    // A relative wakes the memory, an empty bog has nothing to say.
+    peat.strike(62,32000);check(peat.awake(50));
+    Peat blank;blank.hush();blank.strike(62,32000);check(!blank.sounding());
+    // Constant waking feeds the memory back, but it must stay bounded.
+    for(int i=0;i<3600*25;i++){peat.drift(.04f,1,1,32000);peat.control(.04f);peat.settle(.04f);}
+    for(float x:peat.memory.deep)check(x>=0&&x<=1);
+    // Engine: a chord comes back after silence, only when recall is open, and
+    // the memory survives panic, prepare and a save.
+    auto patch=scenes[24].values;patch[attack]=.2f;patch[release]=.3f;patch[space]=0;
+    auto play=[&](float amount){
+        auto e=std::make_unique<Bog>();patch[recall]=amount;e->set(patch);e->prepare(32000);
+        e->noteOn(48,.8f);e->noteOn(55,.8f);loud(*e,8);e->noteOff(48);e->noteOff(55);loud(*e,3);
+        return e;
+    };
+    auto open=play(1),shut=play(0);
+    const auto saved=open->remembered();
+    check(saved.deep[48]>.2f&&saved.deep[55]>.2f&&saved.deep[50]==0);
+    check(loud(*open,40)>.004&&loud(*shut,40)<1.e-5);
+    open->panic();check(open->remembered().deep[48]>.1f);
+    auto heap=std::make_unique<Bog>();auto& fresh=*heap;patch[recall]=1;fresh.set(patch);fresh.prepare(32000);fresh.restore(saved);
+    check(loud(fresh,40)>.004);
+    fresh.forget();loud(fresh,30);check(loud(fresh,20)<1.e-5);
+    Peat::Memory broken;broken.deep.fill(std::nanf(""));fresh.restore(broken);
+    for(float x:fresh.remembered().deep)check(x==0);
+}
+static void freeVoices(){
+    using namespace bog;
+    // The bog sounds without a single note only when it is free to do so.
+    auto patch=scenes[26].values;
+    {auto heap=std::make_unique<Bog>();auto& e=*heap;e.set(patch);e.prepare(32000);check(loud(e,20)>.003);}
+    patch[freedom]=0;
+    {auto heap=std::make_unique<Bog>();auto& e=*heap;e.set(patch);e.prepare(32000);check(loud(e,20)==0);}
+    // Full freedom keeps the natural pitch, none lands on a played harmonic.
+    Wild::Tuner tuner;tuner.root[tuner.number++]=110;
+    check(std::abs(tuner.pull(385,1)-1)<1.e-6f);
+    check(std::abs(385*tuner.pull(385,0)-440)<.01f);
+    check(Wild::Tuner{}.pull(385,0)==1);
+    // Freedom must not change what the animals do, only how they sound.
+    auto first=std::make_unique<Bog>(),second=std::make_unique<Bog>();auto &a=*first,&b=*second;auto p=scenes[22].values;
+    a.set(p);p[freedom]=1;b.set(p);
+    for(auto* e:{&a,&b}){e->prepare(32000);e->noteOn(50,.8f);loud(*e,12);}
+    Moss::Map x,y;a.readMap(x);b.readMap(y);
+    for(int i=0;i<Moss::capacity;i++)check(x.locations[i]==y.locations[i]);
+    for(int z=0;z<Moss::zones;z++)check(x.shore[z].call==y.shore[z].call);
+}
+
 int main(){
-    ecology();routes();binaural();seasons();interpretation();mixer(0);mixer(1);
+    ecology();routes();binaural();seasons();interpretation();remembering();freeVoices();mixer(0,0);mixer(1,0);mixer(0,1);
     for(float sr:{44100.f,48000.f,96000.f}){
         for(auto& scene:bog::scenes){
-            bog::Bog engine;
+            auto heap=std::make_unique<bog::Bog>();auto& engine=*heap;
             engine.set(scene.values);engine.prepare(sr);
             float l[257],r[257];double energy=0;
             engine.render(l,r,257,1);
-            for(float x:l)check(x==0);
+            const bool own=scene.values[bog::freedom]>0;
+            if(!own)for(float x:l)check(x==0);
             engine.noteOn(57,.82f);
             for(int i=0;i<420;i++){
                 if(i==140){engine.sustain(true);engine.noteOff(57);}
@@ -263,7 +337,7 @@ int main(){
                 for(int j=0;j<257;j++)check(std::abs(l[j])<=.871f && std::abs(r[j])<=.871f);
             }
             engine.panic();engine.render(l,r,257,1);
-            for(int j=0;j<257;j++)check(l[j]==0 && r[j]==0);
+            if(!own)for(int j=0;j<257;j++)check(l[j]==0 && r[j]==0);
         }
     }
     puts("Suo OK");

@@ -24,6 +24,7 @@ struct Shore {
         Bed cloud,cran;
         int pool=0;
         float wait=0,remaining=0,length=0,call=0;
+        float body=0; // the same call without the throat, for frogs with a voice of their own
     };
     std::array<Habitat,Moss::zones> bank{};
     uint32_t seed=1;
@@ -52,7 +53,7 @@ struct Shore {
             auto& red=m.field[b.cran.position];
             b.cloud.grow(c,clouds,unit(1-1.6f*std::abs(c.wet-.47f)),.042f);
             b.cran.grow(red,crans,unit((red.wet-.25f)*1.6f),.021f);
-            b.call=0;
+            b.call=b.body=0;
             if(frogs<.00001f){b.remaining=0;continue;}
             const auto& zone=m.local[z];
             auto& pool=m.field[b.pool];
@@ -71,8 +72,16 @@ struct Shore {
             float envelope=unit(std::min(u*5,(1-u)*3));
             float throat=.61f-.39f*std::cos(6.2831853f*u*(4+.25f*z));
             b.call=frogs*wet*envelope*throat*(.8f+.5f*prey);
+            b.body=frogs*wet*envelope*(.8f+.5f*prey);
             b.remaining-=dt;
         }
+    }
+    // An invitation: the wettest quiet pool answers on the next step.
+    void invite(const Moss& m){
+        int best=-1;
+        for(int z=0;z<Moss::zones;z++)if(bank[z].remaining<=0&&
+            (best<0||m.local[z].wet>m.local[best].wet))best=z;
+        if(best>=0)bank[best].wait=0;
     }
     void copyMap(Moss::Map& view)const{
         for(int z=0;z<Moss::zones;z++){

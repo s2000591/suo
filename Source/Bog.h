@@ -7,11 +7,13 @@
 #include "Colour.h"
 #include "Stage.h"
 #include "Shore.h"
+#include "Peat.h"
+#include "Wild.h"
 namespace bog {
 enum Control { peat, water, insects, swarm, wings, bubbles, binding, pace, memory, attack, release, space,
     grit, fog, erosion, resonance, coupling, activity, acoustic, spectral, modulation, closeup,
     tails, beetles, ants, mites, spiders, separation, sheen,
-    ferocity, cloudberries, cranberries, frogs, count };
+    ferocity, cloudberries, cranberries, frogs, recall, freedom, snipe, count };
 using Patch = std::array<float,count>;
 struct Scene { const char* name; Patch values; };
 constexpr Patch classic(Patch p){
@@ -45,7 +47,13 @@ inline constexpr Scene scenes[] = {
  {"Kultasiipi",   {.59,.52,.17,.48,.95,.6,.96,.46,.74,2.9,10,.63, .49,.21,.22,.71,.64,.59, .66,.49,.58,0, .78,.42,.68,.45,.67, .78,.57}},
  {"Sammalhuone",  {.68,.36,.17,.28,.31,.38,.97,.29,.86,1.5,8,.33, .24,.13,.41,.48,.66,.57, 1,.58,.79,.68, .94,.82,1,1,.92, 1,.13}},
  {"Marjasuo",    {.61,.31,.11,.21,.23,.26,.92,.28,.66,1.3,9,.47, .12,.14,.08,.42,.50,.48, .47,.51,.52,0, .74,.48,.92,.87,.52, .66,.12, .04,.96,.93,.82}},
- {"Rämeen raivo",{.73,.55,.46,.54,.67,.67,.84,.42,.41,.38,5,.34, .44,.29,.26,.46,.58,.67, .72,.65,.53,0, .93,.74,.85,.58,.84, .83,.17, .87,.54,.62,.92}}
+ {"Rämeen raivo",{.73,.55,.46,.54,.67,.67,.84,.42,.41,.38,5,.34, .44,.29,.26,.46,.58,.67, .72,.65,.53,0, .93,.74,.85,.58,.84, .83,.17, .87,.54,.62,.92}},
+ // 0.5: calm pads over peat memory. Scenes with freedom also sound without keys.
+ {"Turpeen muisti",{.72,.30,.03,.26,.10,.10,.97,.12,.90,3.6,14,.72, .08,.24,.16,.50,.36,.22, .08,.34,.24,0, .30,.40,.30,.70,.20, .40,.10, 0,.42,.30,0, 1,0,0}},
+ {"Aamu-usva",   {.62,.38,.05,.44,.14,.08,.98,.10,.84,4.6,16,.80, .04,.38,.10,.46,.30,.18, .05,.30,.20,0, .24,.30,.24,.60,.16, .52,.20, 0,.50,.26,0, .80,.12,0}},
+ {"Yösuo",       {.68,.28,.30,.32,.14,.12,.95,.18,.80,3.2,14,.66, .06,.24,.12,.44,.42,.32, .34,.34,.28,0, .52,.42,.56,.66,.34, .56,.10, 0,.36,.28,.62, .85,.80,.24}},
+ {"Viritetty yö",{.64,.34,.14,.38,.14,.12,.97,.15,.82,2.8,13,.70, .06,.20,.10,.52,.42,.28, .22,.36,.28,0, .46,.36,.44,.60,.28, .54,.16, 0,.44,.32,.56, .90,.22,.26}},
+ {"Soidin",      {.56,.40,.20,.42,.20,.08,.95,.20,.74,2.4,13,.74, .05,.22,.08,.42,.44,.34, .24,.30,.26,0, .44,.34,.42,.50,.30, .66,.18, 0,.28,.20,.46, .70,.70,.80}}
 };
 inline constexpr float tau=6.28318530718f;
 struct Voice {
@@ -99,6 +107,9 @@ class Bog {
     Mist mist;
     Moss moss;
     Shore shore;
+    Peat archive;
+    Wild wild;
+    bool alive=false;
     float grainLow=0,grainHigh=0;
     float surfaceClock=0;
     uint64_t revision=0;
@@ -112,6 +123,14 @@ class Bog {
         for(auto& value:pressure)value=unit(.47f*level+.26f*p[water]+.42f*value);
         moss.step(pressure,p[activity],{p[tails],p[beetles],p[ants],p[mites],p[spiders]},touch);
         shore.step(moss,p[cloudberries],p[cranberries],p[frogs]);
+        constexpr float dt=1.f/Moss::hz;
+        for(auto& v:voices)if(v.active)archive.press(v.key,v.env*v.vel,dt);
+        archive.settle(dt);
+        if(p[recall]>.001f){
+            float unrest=0;
+            for(int z=0;z<Moss::zones;z++)unrest+=.12f*moss.local[z].jump+.06f*moss.local[z].rustle+.2f*shore.bank[z].call;
+            archive.drift(dt*(.4f+.6f*p[recall]),unrest,1-unit(4*level),sr);
+        }
         touch=-1;
         ++revision;
     }
@@ -143,6 +162,25 @@ class Bog {
         float movement=.5f+.31f*sin1(v.group)+.19f*sin1(wind*2+v.key*.37f);
         c.spectrum(movement,p[grit],p[fog],p[erosion],p[resonance],
                    p[acoustic],p[spectral],p[modulation],z);
+    }
+    void wildlife(float dt,float energy){
+        alive=p[freedom]+p[snipe]+p[recall]>.00001f||wild.birdGain>.00001f||archive.sounding();
+        stage.wild=alive;
+        if(!alive)return;
+        Wild::Tuner tuner;
+        for(auto& v:voices)if(v.active&&v.inc>0&&v.env*v.vel>.004f)tuner.root[tuner.number++]=v.inc*sr;
+        if(!tuner.number){
+            const int key=archive.strongest();
+            if(key>=0)tuner.root[tuner.number++]=440*std::exp2((key-69)/12.f);
+        }
+        // Tuned animals wait for a note, free ones do not.
+        const bool allowed=energy>.001f||p[freedom]>.001f;
+        archive.control(dt);
+        wild.control(dt,{p[freedom],p[snipe],p[insects],p[acoustic]*(1+1.6f*p[closeup]),p[pace],1-p[closeup]},
+                     shore,moss,tuner,wind,allowed);
+        stage.frogAz=78*(wild.loudest/3.5f-1);
+        stage.birdAz=wild.azimuth;stage.birdEl=wild.elevation;
+        stage.place(dt,wind);
     }
     float sr=48000, wind=0, flight=0, cloud=0, level=0, bend=0, wheel=0, gain=1;
     float slow=0, fast=0, limitRelease=0, dc[2]{}, dcCoef=0;
@@ -181,6 +219,7 @@ class Bog {
         if(stage.visit.request!=gas&&stage.visit.which!=gas)audible[gas]=0;
         for(int k=0;k<stems;k++)if(stage.mix.strip[k].gain==0)audible[k]=0;
         stage.position(dt,p[separation],wind,flight,cloud,moss,audible);
+        wildlife(dt,energy);
         surfaceClock+=dt*Moss::hz;
         bool step=surfaceClock>=1;
         if(step){surfaceClock-=1;surface();}
@@ -222,7 +261,8 @@ class Bog {
 public:
     Bog(){for(int i=0;i<=4096;i++) sine[i]=std::sin(tau*float(i)/4096);}
     void prepare(float rate){
-        sr=std::max(22050.f,rate); mist.prepare(sr); stage.prepare(sr);
+        sr=std::max(22050.f,rate); mist.prepare(sr); stage.prepare(sr); wild.prepare(sr);
+        archive.slew=1-std::exp(-1/(sr*.02f));
         fast=1-std::exp(-32/(sr*.035f)); slow=1-std::exp(-1/(sr*.006f));
         dcCoef=1-std::exp(-tau*7/sr); limitRelease=std::exp(-1/(sr*.14f));
         grainLow=1-std::exp(-tau*470/sr);
@@ -230,6 +270,7 @@ public:
         p=target; panic(); output=0; age=0; bend=wheel=wind=flight=0;
     }
     void panic(){
+        archive.hush();wild.reset();alive=false;
         stage.reset();moss.reset();shore.reset(moss);surfaceClock=1;touch=-1;changed=true;++revision;
         voices={}; mist.clear(); pedal=stolen=false; tick=0;
         dc[0]=dc[1]=level=cloud=oldL=oldR=tailL=tailR=0; gain=1;
@@ -255,6 +296,7 @@ public:
         slot->grainSeed=slot->colour.seed^0xb1524713u;
         changed=true;
         slot->fall=std::exp(-6.91f/(sr*p[release]));
+        if(p[recall]>.001f)archive.strike(slot->key,sr);
     }
     void noteOff(int key){
         for(auto& v:voices) if(v.down && v.key==key){v.down=false;v.sustained=pedal;}
@@ -264,15 +306,34 @@ public:
     void pitch(float st){changed=true;bend=std::clamp(st,-2.f,2.f);}
     void mod(float m){wheel=std::clamp(m,0.f,1.f);}
     uint64_t mapVersion() const{return revision;}
-    void readMap(Moss::Map& map) const{moss.copyMap(map);shore.copyMap(map);}
+    void readMap(Moss::Map& map) const{
+        moss.copyMap(map);shore.copyMap(map);
+        map.fresh=archive.memory.fresh;map.deep=archive.memory.deep;map.ghost={};
+        for(auto& g:archive.ghosts)if(g.alive())map.ghost[g.key]=g.env*p[recall];
+        map.bird=wild.diving()?wild.time/wild.length:-1.f;
+    }
+    // The peat outlives panic and prepare. The host saves it with the project.
+    const Peat::Memory& remembered() const{return archive.memory;}
+    void restore(const Peat::Memory& m){archive.restore(m);++revision;}
+    void forget(){archive.forget();++revision;}
     void disturb(int position){touch=position;}
     void mixer(const Mixer& next){stage.mix=next;}
-    void invite(int source){stage.visit.request=source;}
-    int visitor() const{return stage.visit.which;}
+    void invite(int source){
+        if(source<residents){stage.visit.request=source;return;}
+        if(source==frogStem)shore.invite(moss);
+        if(source==snipeStem&&!wild.diving()&&p[snipe]>.001f)wild.wait=0;
+        if(source==ghostStem&&p[recall]>.001f){
+            // The deepest memory that is not already awake.
+            int best=-1;float most=.03f;
+            for(int k=0;k<Peat::keys;k++)if(!archive.awake(k)&&archive.memory.deep[k]>most){most=archive.memory.deep[k];best=k;}
+            archive.wake(best,sr,0);
+        }
+    }
+    int visitor() const{return stage.visit.which<0&&wild.diving()?int(snipeStem):stage.visit.which;}
     float meter(int k){float x=stage.source[k].reading;stage.source[k].reading=0;return x;}
     float reservoir() const{return level;}
     void render(float* l,float* r,int n,float volume,const Outputs& out={}){
-        stage.begin(out,target[separation]);
+        stage.begin(out,target[separation]+target[freedom]+target[snipe]+target[recall]);
         for(int i=0;i<n;i++){
             Layers frame{};
             if(!tick) control();
@@ -295,7 +356,7 @@ public:
                 if(v.amber+v.red+v.croak>.00001f){
                     root+=v.amber*(.21f*sin1(2*v.phase)*band(2)+.09f*sin1(4*v.phase)*band(4))
                          +v.red*(.15f*sin1(5*v.phase)*band(5)+.095f*sin1(9*v.phase)*band(9))
-                         +v.croak*(.21f*sin1(v.phase)*band(1)+.33f*sin1(3*v.phase)*band(3)
+                         +(1-p[freedom])*v.croak*(.21f*sin1(v.phase)*band(1)+.33f*sin1(3*v.phase)*band(3)
                                    +.18f*sin1(7*v.phase)*band(7));
                 }
                 const float shine=v.glow*(.24f*sin1(2*v.phase)*band(2)+.16f*sin1(3*v.phase)*band(3)
@@ -342,7 +403,7 @@ public:
                     add(midges,group);add(dragonfly,fly);add(gas,distance*ring);
                     for(int k=0;k<Moss::kinds;k++)add(ground+k,c.feet[k]*foot);
                     // A close fly-by exposes wing harmonics or a short tuned scrape.
-                    for(int guest=0;guest<stems;guest++){
+                    for(int guest=0;guest<residents;guest++){
                         float closeness=stage.source[guest].proximity;
                         if(closeness<.0001f)continue;
                         if(guest>=ground){
@@ -368,6 +429,14 @@ public:
                 }
                 a+=amp*(root+shine+ring+wing*sin1(v.left))*(1-v.pan);
                 b+=amp*(root+shine+ring+wing*sin1(v.right))*(1+v.pan);
+            }
+            if(alive){
+                // Free voices do not follow any key. Same buses as the residents.
+                auto own=wild.tick([this](float x){return sin1(x);});
+                frame[frogStem]+=own.frog;frame[snipeStem]+=own.bird;frame[mosquito]+=own.fly;
+                for(int k=0;k<Moss::kinds;k++)frame[ground+k]+=Pair{own.feet[k],own.feet[k]};
+                frame[ghostStem]+=archive.tick()*p[recall];
+                a+=own.air.l;b+=own.air.r;
             }
             output+=slow*(volume-output);
             if(stage.active){
