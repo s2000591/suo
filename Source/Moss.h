@@ -33,6 +33,8 @@ struct Moss {
         float dew=0,trail=0,wave=0;
     };
     struct Map {
+        struct ShoreView { int cloud,cran,pool; float amber,red,call; };
+        ShoreView shore[zones]{};
         PatchView field[cells]{};
         int locations[capacity]{},number[kinds]{};
     };

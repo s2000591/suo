@@ -85,13 +85,13 @@ static void binaural(){
         check(firstLeft>=256&&firstRight>firstLeft&&height>.05);
     }
 }
-static void mixer(){
+static void mixer(float amount){
     using namespace bog;
     // A disconnected send always returns to Main. Summed stems reconstruct
     // the dry mix, even for headphone rendering and discontiguous outputs.
     constexpr int n=193;
     for(bool phones:{false,true}){
-        auto patch=scenes[18].values;patch[space]=0;patch[attack]=.12f;
+        auto patch=scenes[18].values;patch[ferocity]=amount;patch[space]=0;patch[attack]=.12f;
         Mixer mix;mix.headphones=phones;
         auto make=[&](){
             auto b=std::make_unique<Bog>();
@@ -139,8 +139,106 @@ static void mixer(){
     auto p=scenes[0].values;p[sheen]=.43f;
     check(sample(p)!=sample(scenes[0].values));
 }
+static void seasons(){
+    using namespace bog;
+    Moss moss;
+    moss.reset();
+    Shore shore;
+    shore.reset(moss);
+    for(int z=0;z<Moss::zones;z++){
+        auto& b=shore.bank[z];
+        check(Moss::zone(b.cloud.position)==z && Moss::zone(b.cran.position)==z);
+        check(Moss::zone(b.pool)==z);
+        check(moss.hollow[b.cloud.position]<moss.hollow[b.cran.position]);
+    }
+    auto& site=shore.bank[0];
+    auto& amber=moss.field[site.cloud.position];
+    auto& red=moss.field[site.cran.position];
+    auto& pool=moss.field[site.pool];
+    // Hold conditions fixed to distinguish growth rates and test fruit drop.
+    amber.wet=.47f; red.wet=1; amber.food=red.food=0;
+    site.cloud.age=site.cran.age=0;
+    for(int i=0;i<25*Moss::hz;i++)shore.step(moss,1,1,0);
+    check(amber.food>.65f && red.food==0 && site.cran.fruit>.6f);
+    for(int i=0;i<25*Moss::hz;i++)shore.step(moss,1,1,0);
+    check(red.food>.65f);
+    site.wait=.4f;
+    pool.wet=0;moss.local[0].wet=0;
+    for(int i=0;i<Moss::hz;i++)shore.step(moss,0,0,1);
+    check(site.remaining==0 && site.wait==.4f);
+    pool.wet=1;moss.local[0].wet=1;
+    auto quiet=shore;
+    for(int i=0;i<7;i++)quiet.step(moss,0,0,1);
+    check(quiet.bank[0].remaining==0);
+    moss.local[0].rustle=1;moss.local[0].traffic=1;
+    for(int i=0;i<7;i++)shore.step(moss,0,0,1);
+    check(site.call>0 && pool.fear>.5f);
+    shore.step(moss,0,0,0);
+    check(site.call==0 && site.cloud.fruit==0 && site.cran.fruit==0);
+}
+
+static void interpretation(){
+    using namespace bog;
+    for(int i=0;i<22;i++)for(int k=ferocity;k<count;k++)check(scenes[i].values[k]==0);
+    auto a=scenes[0].values;
+    a[attack]=.05f;
+    auto clean=sample(a);
+    for(auto k:{ferocity,cloudberries,cranberries,frogs}){
+        auto b=a;b[k]=1;
+        auto y=sample(b);
+        check(y!=clean && y==sample(b,128));
+    }
+    auto energy=[](const std::vector<float>& data,bool detail){
+        double sum=0;
+        for(size_t i=1;i<data.size()/2;i++){
+            double v=detail?data[i]-data[i-1]:data[i];
+            sum+=v*v;
+        }
+        return sum;
+    };
+    double original=energy(clean,false),edges=energy(clean,true);
+    for(float amount:{.25f,.5f,.75f,1.f}){
+        auto b=a;b[ferocity]=amount;
+        auto y=sample(b);
+        check(energy(y,false)>.65*original && energy(y,false)<1.5*original);
+        check(energy(y,true)>edges);
+        edges=energy(y,true);
+    }
+    // Same touches, notes and visits with a moving ferocity control. Compare
+    // all fields visible to the UI, including fruit growth and frog pulses.
+    auto calm=std::make_unique<Bog>(),rough=std::make_unique<Bog>();
+    auto patch=scenes[22].values;patch[ferocity]=0;
+    Mixer mix;mix.visits=1;
+    for(auto* e:{calm.get(),rough.get()}){
+        e->set(patch);e->mixer(mix);e->prepare(32000);e->noteOn(57,.8f);
+    }
+    float l[257],r[257];
+    Moss::Map x,y;
+    for(int n=0;n<600;n++){
+        if(n%50==0){
+            patch[ferocity]=n%100?0.f:1.f;
+            rough->set(patch);
+            calm->disturb(n);rough->disturb(n);
+        }
+        calm->render(l,r,257,1);rough->render(l,r,257,1);
+        for(int i=0;i<257;i++)check(std::abs(l[i])<.871f && std::abs(r[i])<.871f);
+        check(calm->reservoir()==rough->reservoir() && calm->visitor()==rough->visitor());
+        if(n%8)continue;
+        calm->readMap(x);rough->readMap(y);
+        for(int i=0;i<Moss::cells;i++){
+            auto a1=x.field[i],a2=y.field[i];
+            check(a1.dew==a2.dew && a1.wave==a2.wave && a1.trail==a2.trail);
+        }
+        for(int i=0;i<Moss::capacity;i++)check(x.locations[i]==y.locations[i]);
+        for(int i=0;i<Moss::zones;i++){
+            auto a1=x.shore[i],a2=y.shore[i];
+            check(a1.amber==a2.amber && a1.red==a2.red && a1.call==a2.call);
+        }
+    }
+}
+
 int main(){
-    ecology();routes();binaural();mixer();
+    ecology();routes();binaural();seasons();interpretation();mixer(0);mixer(1);
     for(float sr:{44100.f,48000.f,96000.f}){
         for(auto& scene:bog::scenes){
             bog::Bog engine;

@@ -1,6 +1,23 @@
-# Suo 0.3.0
+# Suo 0.4.0
 
 Suo on 12-ääninen ambient-syntetisaattori (VST3 ja standalone). Jokainen soiva sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
+
+## Marjasuo • 0.4.0
+
+Aloita **Marjasuosta** ja pidä yhtä säveltä tai sointua pitkään. Seuraa kartan keltaisia ja punaisia marjoja sekä vihreitä renkaita. Kokeile nostaa **Ärhäkkyys** hitaasti nollasta täysille kesken pidon. **Rämeen raivo** aloittaa lähes täydellä ärhäkkyydellä. Molemmat näkymät näyttävät neljä uutta säädintä.
+
+| Säädin | Vaikutus |
+|---|---|
+| Ärhäkkyys | Ääneen tarttuu ensin suodatettua kohinaa. Ylempänä perussävel säröytyy pehmeästi. Vedenpaine, eläinten liike, lähikäynnit ja soittamasi sävelet etenevät samoin koko säätöalueella. |
+| Lakat | Mättäiden keltaiset marjat kasvattavat toista ja neljättä osasäveltä. Parhaissa oloissa kierros kestää noin 24 sekuntia ilman polkuja. |
+| Karpalot | Kosteampien kohtien punaiset marjat vahvistavat viidettä ja yhdeksättä osasäveltä. Kypsyminen kestää samassa tilanteessa noin kaksi kertaa pidempään. |
+| Sammakot | Kartan vihreä rengas näyttää kurnahduksen. Kostea painanne ja vilkas hyönteisliike lyhentävät odotusta. Sammakon liikahdus voi säikäyttää pieneliöitä. |
+
+Kullakin kahdeksalla kaistalla on omat kasvupaikkansa ja lammikkonsa. Marjat ovat alussa eri kypsyysvaiheissa. Kosteus ja muurahaisten polut vaikuttavat kasvunopeuteen. Pudonneet marjat täydentävät paikallista ravintoa. Kurnahdukset sykkivät painetun tai hiipuvan sävelen perustaajuudella ja sen osasävelillä. Myös marjojen vaikutus kuuluu oman kaistan soivissa sävelissä. Marjat ja sammakot kuuluvat pääkanavan pohjaan, joten täysi **Lähikuva** häivyttää niiden suoran äänen. Niiden vaikutus pieneliöihin säilyy.
+
+Ärhäkkyyden kohina seuraa jokaisen soivan äänen voimakkuutta ja kuplien purkauksia ennen 3D-käsittelyä ja lähtöihin jakoa. Kohinalla on oma satunnaislukujononsa. Pehmeä särö mallinnetaan perussävelen kolmannella ja viidennellä harmonisella, jotka vaimenevat erikseen näytteenottotaajuuden ylärajan lähestyessä. Tasoa kompensoidaan suuntaa antavasti. Nolla ohittaa käsittelyn.
+
+Kaikissa 22 aiemmassa presetissä sekä vanhaa projektia ladattaessa uudet säätimet ovat nollassa. Aiemmat parametri-indeksit ja lähtöjärjestys säilyvät. Projektiin tallentuvat säädöt. Marjojen ja sammakoiden tilanne alustetaan uudelleen moottorin mukana.
 
 ## Lentoreitit • 0.3.0
 

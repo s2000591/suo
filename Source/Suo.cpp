@@ -4,10 +4,12 @@
 namespace {
 constexpr const char* ids[]={"peat","water","insects","swarm","wings","bubbles","binding","pace","memory","attack","release","space",
     "grit","fog","erosion","resonance","coupling","activity","acoustic","spectral","modulation","closeup",
-    "springtails","beetles","ants","mites","spiders","separation","sheen","gain"};
+    "springtails","beetles","ants","mites","spiders","separation","sheen",
+    "ferocity","cloudberries","cranberries","frogs","gain"};
 constexpr const char* labels[]={"Turve","Vedenpinta","Hyttyset","Parvi","Korento","Kuplat","Vire","Liike","Muisti","Nousu","Häntä","Sumu",
     "Karheus","Usva","Mureneminen","Yhteisresonanssi","Vuorovaikutus","Levottomuus",
-    "Akustinen","Spektraalinen","Modulaatio","Lähikuva","Hyppyhäntäiset","Kovakuoriaiset","Muurahaiset","Sammalpunkit","Hämähäkit","Erottelu","Kajo","Taso"};
+    "Akustinen","Spektraalinen","Modulaatio","Lähikuva","Hyppyhäntäiset","Kovakuoriaiset","Muurahaiset","Sammalpunkit","Hämähäkit","Erottelu","Kajo",
+    "Ärhäkkyys","Lakat","Karpalot","Sammakot","Taso"};
 constexpr const char* tips[]={
 "Perussävelen paino.","Yläsävelten kirkkaus. Myös modulaatiopyörä avaa pintaa.",
 "Kaksi hieman erivireistä siipeä toisen harmonisen ympärillä.","Surviaissääskien yhteinen liike nostaa ylempiä osasäveliä.",
@@ -32,6 +34,10 @@ constexpr const char* tips[]={
 "Väijyvät poluilla. Syöksy pysäyttää hetkeksi kulkijoita.",
 "Erottaa kerrokset stereokuvassa. Turve pysyy lähellä keskustaa.",
 "Lisää hienovaraisesti oktaaveja ja ohuita ylä-ääniä aina 32. osasäveleen asti.",
+"Kohinaa ja pehmeää säröä. Sävelet ja suon liike pysyvät samoina.",
+"Kypsyvät lakat tuovat lämpöä toiseen ja neljänteen osasäveleen.",
+"Hitaammin kypsyvät karpalot lisäävät korkeita, kirkkaita osasäveliä.",
+"Kosteus ja hyönteiset kutsuvat esiin sykkiviä kurnahduksia.",
 "Lähtötaso ennen stereolimitointia."};
 constexpr int N=bog::count+1;
 static_assert(std::size(ids)==N && std::size(labels)==N && std::size(tips)==N);
@@ -47,7 +53,7 @@ juce::String channelId(int k,int col){return juce::String(sourceId[k])+suffix[co
 State::ParameterLayout layout(){
     State::ParameterLayout result;
     // Keep the 0.1 gain at its original host index 12.
-    for(int index=0;index<N;index++){
+    for(int index=0;index<=bog::ferocity;index++){
         const int i=index<bog::grit?index:index==bog::grit?bog::count:index-1;
         float lo=0, hi=1;
         if(i==bog::attack){lo=.01f;hi=8;}
@@ -71,6 +77,11 @@ State::ParameterLayout layout(){
             if(col==trim)range={0.f,2.f,.01f};
             result.add(std::make_unique<juce::AudioParameterFloat>(id,title,range,col==trim?1.f:col==rotation?0.f:.5f));
         }
+    }
+    // 0.4 controls follow the existing mixer. No earlier parameter index moves.
+    for(int i=bog::ferocity;i<bog::count;i++){
+        result.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{ids[i],1},
+                   fi(labels[i]),juce::NormalisableRange<float>(0.f,1.f,.01f),0.f));
     }
     return result;
 }
@@ -226,6 +237,8 @@ class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
     juce::Slider knob[N];
     std::unique_ptr<State::SliderAttachment> links[N];
     const juce::Colour mint{0xff91d6bb},gold{0xfff0c484},ink{0xff102122},blue{0xff8fcce2};
+    const juce::Colour shoreColours[4]={juce::Colour(0xffff9771),juce::Colour(0xffffbe49),
+                                       juce::Colour(0xffff8297),juce::Colour(0xffabe671)};
     const juce::Colour species[5]={juce::Colour{0xffe6f4f4},juce::Colour{0xfffcb762},juce::Colour{0xfff28975},juce::Colour{0xffa4ef83},juce::Colour{0xffd5a5ff}};
     using Moss=bog::Moss;
     Moss::Map map{};
@@ -241,7 +254,7 @@ class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
     void changePage(){
         mixing=page.getToggleState();
         page.setButtonText(mixing?fi("Takaisin suolle"):fi("Tila ja lähdöt"));
-        for(int i=0;i<bog::count;i++)knob[i].setVisible((i>=bog::separation)==mixing);
+        for(int i=0;i<bog::ferocity;i++)knob[i].setVisible((i>=bog::separation)==mixing);
         visits.setVisible(mixing);
         for(int k=0;k<bog::stems;k++){
             select[k].setVisible(mixing);
@@ -353,6 +366,7 @@ class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
     void mouseDown(const juce::MouseEvent& e) override{touch(e);}
     void mouseDrag(const juce::MouseEvent& e) override{touch(e);}
     juce::Colour accent(int i)const{
+        if(i>=bog::ferocity && i<bog::count)return shoreColours[i-bog::ferocity];
         if(i>=bog::separation)return mint;
         if(i>=bog::tails)return species[i-bog::tails];
         if(i>=bog::acoustic)return blue;
@@ -384,7 +398,7 @@ public:
             if(i==bog::attack||i==bog::release)k.setTextValueSuffix(" s");
             if(i==bog::count)k.setTextValueSuffix(" dB");
         }
-        setupMixer();readMap();setSize(988,656);startTimerHz(20);
+        setupMixer();readMap();setSize(988,710);startTimerHz(20);
     }
     void timerCallback()override{
         readMap();
@@ -393,7 +407,7 @@ public:
         repaint(0,0,988,98);
         if(mixing)repaint(19,189,950,351);
         else repaint(plot);
-        repaint(0,609,610,47);
+        repaint(0,663,610,47);
     }
     void resized()override{
         scenes.setBounds(744,22,214,34);
@@ -414,7 +428,9 @@ public:
         for(int i=bog::grit;i<bog::acoustic;i++)knob[i].setBounds(741,112+(i-bog::grit)*35,226,28);
         for(int i=bog::acoustic;i<bog::tails;i++)knob[i].setBounds(786,396+(i-bog::acoustic)*36,181,28);
         for(int i=bog::tails;i<bog::separation;i++)knob[i].setBounds(418,398+(i-bog::tails)*39,214,28);
-        knob[bog::count].setBounds(690,617,277,28);
+        for(int i=bog::ferocity;i<bog::count;i++)
+            knob[i].setBounds(112+(i-bog::ferocity)*240,620,139,31);
+        knob[bog::count].setBounds(690,671,277,28);
     }
     void paint(juce::Graphics& g)override{
         g.fillAll(ink);
@@ -435,9 +451,16 @@ public:
         g.setColour(juce::Colours::ivory);g.setFont(juce::FontOptions(43.f,juce::Font::bold));
         g.drawText("S U O",27,6,170,57,left);
         g.setFont(juce::FontOptions(13.f));
-        g.drawText("0.3.0   /   LENTOREITIT",162,27,158,24,left);
+        g.drawText("0.4.0   /   MARJASUO",162,27,158,24,left);
         g.setColour(mint.withAlpha(.22f));
         g.fillRect(27,609,934,1);
+        g.fillRect(27,663,934,1);
+        g.setFont(juce::FontOptions(14.f,juce::Font::bold));
+        for(int i=bog::ferocity;i<bog::count;i++){
+            g.setColour(accent(i));
+            g.drawText(fi(labels[i]),27+(i-bog::ferocity)*240,620,85,31,left);
+        }
+        g.setColour(mint.withAlpha(.22f));
         if(mixing)paintMixer(g);
         else{
         g.fillRect(604,111,1,206);g.fillRect(27,337,934,1);
@@ -472,6 +495,19 @@ public:
             g.setColour(colour);
             g.fillRect(plot.getX()+(i%32)*7,plot.getY()+(i/32)*7,7,7);
         }
+        auto mark=[&](int cell,float strength,juce::Colour colour,bool ring){
+            if(strength<.02f)return;
+            float x=float(plot.getX()+(cell%32)*7)+3.5f,y=float(plot.getY()+(cell/32)*7)+3.5f;
+            float radius=ring?3.f+6*strength:1.6f+2.2f*strength;
+            g.setColour(colour.withAlpha(.32f+.68f*bog::unit(strength)));
+            if(ring)g.drawEllipse(x-radius,y-radius,2*radius,2*radius,1.5f);
+            else g.fillEllipse(x-radius,y-radius,2*radius,2*radius);
+        };
+        for(auto& site:map.shore){
+            mark(site.cloud,site.amber,shoreColours[1],false);
+            mark(site.cran,site.red,shoreColours[2],false);
+            mark(site.pool,site.call,shoreColours[3],true);
+        }
         int start=0;
         for(int k=0;k<Moss::kinds;k++){
             for(int j=0;j<map.number[k];j++){
@@ -484,15 +520,15 @@ public:
         }
         }
         g.setFont(juce::FontOptions(14.f));
-        g.setColour(mint.withAlpha(.23f));g.fillRect(147,629,216,4);
+        g.setColour(mint.withAlpha(.23f));g.fillRect(147,683,216,4);
         int visitor=synth.guest.load();
         if(visitor>=0){
             g.setColour(gold);
-            g.drawText(fi("Lähellä  /  ")+fi(sourceName[visitor]),390,615,213,34,left);
+            g.drawText(fi("Lähellä  /  ")+fi(sourceName[visitor]),390,669,213,34,left);
         }
-        g.setColour(mint);g.fillRect(147,629,int(216*level),4);
-        g.drawText("Vedenpaine",29,615,110,34,left);
-        g.drawText("Taso",634,615,50,34,left);
+        g.setColour(mint);g.fillRect(147,683,int(216*level),4);
+        g.drawText("Vedenpaine",29,669,110,34,left);
+        g.drawText("Taso",634,669,50,34,left);
     }
 };
 juce::AudioProcessorEditor* Suo::createEditor(){return new Panel(*this);}

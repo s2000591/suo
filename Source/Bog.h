@@ -6,10 +6,12 @@
 #include <vector>
 #include "Colour.h"
 #include "Stage.h"
+#include "Shore.h"
 namespace bog {
 enum Control { peat, water, insects, swarm, wings, bubbles, binding, pace, memory, attack, release, space,
     grit, fog, erosion, resonance, coupling, activity, acoustic, spectral, modulation, closeup,
-    tails, beetles, ants, mites, spiders, separation, sheen, count };
+    tails, beetles, ants, mites, spiders, separation, sheen,
+    ferocity, cloudberries, cranberries, frogs, count };
 using Patch = std::array<float,count>;
 struct Scene { const char* name; Patch values; };
 constexpr Patch classic(Patch p){
@@ -41,11 +43,15 @@ inline constexpr Scene scenes[] = {
  {"Lammen yllä",  {.68,.42,.25,.58,.67,.41,.92,.35,.72,2.4,11,.58, .38,.26,.23,.54,.67,.42, .78,.57,.67,0, .86,.52,.76,.62,.48, .85,.28}},
  {"Sääskiparvi",  {.52,.36,.78,.85,.58,.21,.76,.6,.51,1.3,7,.44, .23,.13,.21,.43,.83,.62, .53,.41,.62,0, .49,.32,.5,.68,.38, .92,.19}},
  {"Kultasiipi",   {.59,.52,.17,.48,.95,.6,.96,.46,.74,2.9,10,.63, .49,.21,.22,.71,.64,.59, .66,.49,.58,0, .78,.42,.68,.45,.67, .78,.57}},
- {"Sammalhuone",  {.68,.36,.17,.28,.31,.38,.97,.29,.86,1.5,8,.33, .24,.13,.41,.48,.66,.57, 1,.58,.79,.68, .94,.82,1,1,.92, 1,.13}}
+ {"Sammalhuone",  {.68,.36,.17,.28,.31,.38,.97,.29,.86,1.5,8,.33, .24,.13,.41,.48,.66,.57, 1,.58,.79,.68, .94,.82,1,1,.92, 1,.13}},
+ {"Marjasuo",    {.61,.31,.11,.21,.23,.26,.92,.28,.66,1.3,9,.47, .12,.14,.08,.42,.50,.48, .47,.51,.52,0, .74,.48,.92,.87,.52, .66,.12, .04,.96,.93,.82}},
+ {"Rämeen raivo",{.73,.55,.46,.54,.67,.67,.84,.42,.41,.38,5,.34, .44,.29,.26,.46,.58,.67, .72,.65,.53,0, .93,.74,.85,.58,.84, .83,.17, .87,.54,.62,.92}}
 };
 inline constexpr float tau=6.28318530718f;
 struct Voice {
     Colour colour;
+    uint32_t grainSeed=1;
+    float coarse=0,fine=0,amber=0,red=0,croak=0;
     bool active=false, down=false, sustained=false;
     int key=0; uint64_t age=0;
     float phase=0, left=0, right=0, group=0, env=0, vel=0, load=0, ripple=0;
@@ -92,6 +98,8 @@ class Bog {
     Stage stage;
     Mist mist;
     Moss moss;
+    Shore shore;
+    float grainLow=0,grainHigh=0;
     float surfaceClock=0;
     uint64_t revision=0;
     int touch=-1;
@@ -103,6 +111,7 @@ class Bog {
             pressure[v.colour.zone]+=v.env*v.vel;
         for(auto& value:pressure)value=unit(.47f*level+.26f*p[water]+.42f*value);
         moss.step(pressure,p[activity],{p[tails],p[beetles],p[ants],p[mites],p[spiders]},touch);
+        shore.step(moss,p[cloudberries],p[cranberries],p[frogs]);
         touch=-1;
         ++revision;
     }
@@ -216,10 +225,12 @@ public:
         sr=std::max(22050.f,rate); mist.prepare(sr); stage.prepare(sr);
         fast=1-std::exp(-32/(sr*.035f)); slow=1-std::exp(-1/(sr*.006f));
         dcCoef=1-std::exp(-tau*7/sr); limitRelease=std::exp(-1/(sr*.14f));
+        grainLow=1-std::exp(-tau*470/sr);
+        grainHigh=1-std::exp(-tau*7800/sr);
         p=target; panic(); output=0; age=0; bend=wheel=wind=flight=0;
     }
     void panic(){
-        stage.reset();moss.reset();surfaceClock=1;touch=-1;changed=true;++revision;
+        stage.reset();moss.reset();shore.reset(moss);surfaceClock=1;touch=-1;changed=true;++revision;
         voices={}; mist.clear(); pedal=stolen=false; tick=0;
         dc[0]=dc[1]=level=cloud=oldL=oldR=tailL=tailR=0; gain=1;
     }
@@ -241,6 +252,7 @@ public:
         slot->group=wrap(slot->key*.618034f+wind); slot->load=.58f*wrap(slot->key*.4142f);
         slot->colour.zone=(slot->key*3+slot->key/7)%Moss::zones;
         slot->colour.seed=0x7890abcdu^(uint32_t(slot->key)*7121u);
+        slot->grainSeed=slot->colour.seed^0xb1524713u;
         changed=true;
         slot->fall=std::exp(-6.91f/(sr*p[release]));
     }
@@ -252,7 +264,7 @@ public:
     void pitch(float st){changed=true;bend=std::clamp(st,-2.f,2.f);}
     void mod(float m){wheel=std::clamp(m,0.f,1.f);}
     uint64_t mapVersion() const{return revision;}
-    void readMap(Moss::Map& map) const{moss.copyMap(map);}
+    void readMap(Moss::Map& map) const{moss.copyMap(map);shore.copyMap(map);}
     void disturb(int position){touch=position;}
     void mixer(const Mixer& next){stage.mix=next;}
     void invite(int source){stage.visit.request=source;}
@@ -274,13 +286,40 @@ public:
                 v.right=wrap(v.right+v.inc*2*(1+v.drift));
                 const float f=v.inc;
                 auto band=[f](float h){return std::clamp((.47f-f*h)*12.f,0.f,1.f);};
-                const float root=(.42f+.48f*p[peat])*sin1(v.phase)*band(1);
+                float root=(.42f+.48f*p[peat])*sin1(v.phase)*band(1);
+                const auto& habitat=shore.bank[v.colour.zone];
+                v.amber+=slow*(habitat.cloud.fruit-v.amber);
+                v.red+=slow*(habitat.cran.fruit-v.red);
+                v.croak+=slow*(habitat.call-v.croak);
+                // Only change the colour of the played note. No independent notes.
+                if(v.amber+v.red+v.croak>.00001f){
+                    root+=v.amber*(.21f*sin1(2*v.phase)*band(2)+.09f*sin1(4*v.phase)*band(4))
+                         +v.red*(.15f*sin1(5*v.phase)*band(5)+.095f*sin1(9*v.phase)*band(9))
+                         +v.croak*(.21f*sin1(v.phase)*band(1)+.33f*sin1(3*v.phase)*band(3)
+                                   +.18f*sin1(7*v.phase)*band(7));
+                }
                 const float shine=v.glow*(.24f*sin1(2*v.phase)*band(2)+.16f*sin1(3*v.phase)*band(3)
                     +(.034f+.18f*v.air)*sin1(4*v.phase)*band(4)+.09f*v.air*sin1(6*v.phase)*band(6));
                 // Pressure releases brighten an existing partial with a soft onset.
                 const float ring=p[bubbles]*v.ripple*(1-v.ripple)*.76f*sin1(5*v.phase)*band(5);
                 const float wing=p[insects]*(.08f+.16f*v.air)*band(2.04f);
-                const float amp=v.vel*v.env*.156f;
+                float amp=v.vel*v.env*.156f;
+                const float amount=p[ferocity];
+                if(amount>.00001f){
+                    // Odd polynomial soft clipping of the fundamental, evaluated
+                    // as harmonics so that the third and fifth can fade separately.
+                    float drive=amount*amount;
+                    root+=(.42f+.48f*p[peat])*drive*(.21f*sin1(3*v.phase)*band(3)
+                                                  +.045f*drive*sin1(5*v.phase)*band(5));
+                    // Independent band-shaped friction, shared between ears.
+                    // Exposure follows the voice (and its pressure releases) before
+                    // splitting sources. No noise bed and no feedback into ecology.
+                    float white=2*randomUnit(v.grainSeed)-1;
+                    v.coarse+=grainLow*(white-v.coarse);
+                    v.fine+=grainHigh*(white-v.fine);
+                    float gritGain=(.86f+.29f*v.ripple)*amount;
+                    amp*=(1+gritGain*(v.fine-v.coarse))/(1+.095f*drive);
+                }
                 auto& c=v.colour;
                 float colour=c.enabled?c.tick(sin1(v.phase),sin1(v.phase+.25f),f,slow,p[sheen],p[separation]):0;
                 if(stage.active){
