@@ -29,7 +29,8 @@ static void ecology(){
     check(m.field[0].wave<.001f && m.field[0].dent>.1f);
 }
 static std::vector<float> sample(bog::Patch p,int block=173,bool chord=true,bool touch=false){
-    bog::Bog engine;engine.set(p);engine.prepare(32000);
+    auto heap=std::make_unique<bog::Bog>();auto& engine=*heap; // Windows has a 1 MB stack
+    engine.set(p);engine.prepare(32000);
     engine.noteOn(48,.8f);
     if(chord)engine.noteOn(60,.7f);
     if(touch)engine.disturb(0);
@@ -282,7 +283,7 @@ static void remembering(){
     check(saved.deep[48]>.2f&&saved.deep[55]>.2f&&saved.deep[50]==0);
     check(loud(*open,40)>.004&&loud(*shut,40)<1.e-5);
     open->panic();check(open->remembered().deep[48]>.1f);
-    Bog fresh;patch[recall]=1;fresh.set(patch);fresh.prepare(32000);fresh.restore(saved);
+    auto heap=std::make_unique<Bog>();auto& fresh=*heap;patch[recall]=1;fresh.set(patch);fresh.prepare(32000);fresh.restore(saved);
     check(loud(fresh,40)>.004);
     fresh.forget();loud(fresh,30);check(loud(fresh,20)<1.e-5);
     Peat::Memory broken;broken.deep.fill(std::nanf(""));fresh.restore(broken);
@@ -292,16 +293,16 @@ static void freeVoices(){
     using namespace bog;
     // The bog sounds without a single note only when it is free to do so.
     auto patch=scenes[26].values;
-    {Bog e;e.set(patch);e.prepare(32000);check(loud(e,20)>.003);}
+    {auto heap=std::make_unique<Bog>();auto& e=*heap;e.set(patch);e.prepare(32000);check(loud(e,20)>.003);}
     patch[freedom]=0;
-    {Bog e;e.set(patch);e.prepare(32000);check(loud(e,20)==0);}
+    {auto heap=std::make_unique<Bog>();auto& e=*heap;e.set(patch);e.prepare(32000);check(loud(e,20)==0);}
     // Full freedom keeps the natural pitch, none lands on a played harmonic.
     Wild::Tuner tuner;tuner.root[tuner.number++]=110;
     check(std::abs(tuner.pull(385,1)-1)<1.e-6f);
     check(std::abs(385*tuner.pull(385,0)-440)<.01f);
     check(Wild::Tuner{}.pull(385,0)==1);
     // Freedom must not change what the animals do, only how they sound.
-    Bog a,b;auto p=scenes[22].values;
+    auto first=std::make_unique<Bog>(),second=std::make_unique<Bog>();auto &a=*first,&b=*second;auto p=scenes[22].values;
     a.set(p);p[freedom]=1;b.set(p);
     for(auto* e:{&a,&b}){e->prepare(32000);e->noteOn(50,.8f);loud(*e,12);}
     Moss::Map x,y;a.readMap(x);b.readMap(y);
@@ -313,7 +314,7 @@ int main(){
     ecology();routes();binaural();seasons();interpretation();remembering();freeVoices();mixer(0,0);mixer(1,0);mixer(0,1);
     for(float sr:{44100.f,48000.f,96000.f}){
         for(auto& scene:bog::scenes){
-            bog::Bog engine;
+            auto heap=std::make_unique<bog::Bog>();auto& engine=*heap;
             engine.set(scene.values);engine.prepare(sr);
             float l[257],r[257];double energy=0;
             engine.render(l,r,257,1);
