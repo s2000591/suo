@@ -5,15 +5,16 @@
 #include <cstdint>
 #include <vector>
 #include "Colour.h"
+#include "Stage.h"
 namespace bog {
 enum Control { peat, water, insects, swarm, wings, bubbles, binding, pace, memory, attack, release, space,
     grit, fog, erosion, resonance, coupling, activity, acoustic, spectral, modulation, closeup,
-    tails, beetles, ants, mites, spiders, count };
+    tails, beetles, ants, mites, spiders, separation, sheen, count };
 using Patch = std::array<float,count>;
 struct Scene { const char* name; Patch values; };
 constexpr Patch classic(Patch p){
     p[activity]=.45f;
-    for(int k=tails;k<count;k++)p[k]=.65f;
+    for(int k=tails;k<=spiders;k++)p[k]=.65f;
     return p;
 }
 inline constexpr Scene scenes[] = {
@@ -35,7 +36,12 @@ inline constexpr Scene scenes[] = {
  {"Seitti",       {.47,.38,.35,.81,.61,.46,.81,.48,.75,1.3,9,.69,  .48,.22,.31,.89,1,.75, .68,.66,1, 0, .52,.43,1,.36,1}},
  {"Saran terä",   {.34,.46,.21,.65,.63,.22,.96,.39,.48,.13,4,.37,  1,.06,.12,.71,.64,.55, .14,.74,.82, 0, .48,.56,.78,.14,.29}},
  {"Sammalyö",     {.71,.38,.14,.42,.27,.32,.96,.13,.96,5,16,.82,  .34,.39,.45,.57,.84,.27, .44,.58,.86, 0, .71,.74,.45,1,.46}},
- {"Suurennuslasi", {.46,.36,.15,.39,.61,.28,.96,.33,.79,1.8,9,.71,  0,0,0,0,.68,.39, 1,0,.76, 1, .84,.49,.59,.65,.88}}
+ {"Suurennuslasi", {.46,.36,.15,.39,.61,.28,.96,.33,.79,1.8,9,.71,  0,0,0,0,.68,.39, 1,0,.76, 1, .84,.49,.59,.65,.88}},
+ // Separation and upper harmonics are opt-in for the original 18 patches.
+ {"Lammen yllä",  {.68,.42,.25,.58,.67,.41,.92,.35,.72,2.4,11,.58, .38,.26,.23,.54,.67,.42, .78,.57,.67,0, .86,.52,.76,.62,.48, .85,.28}},
+ {"Sääskiparvi",  {.52,.36,.78,.85,.58,.21,.76,.6,.51,1.3,7,.44, .23,.13,.21,.43,.83,.62, .53,.41,.62,0, .49,.32,.5,.68,.38, .92,.19}},
+ {"Kultasiipi",   {.59,.52,.17,.48,.95,.6,.96,.46,.74,2.9,10,.63, .49,.21,.22,.71,.64,.59, .66,.49,.58,0, .78,.42,.68,.45,.67, .78,.57}},
+ {"Sammalhuone",  {.68,.36,.17,.28,.31,.38,.97,.29,.86,1.5,8,.33, .24,.13,.41,.48,.66,.57, 1,.58,.79,.68, .94,.82,1,1,.92, 1,.13}}
 };
 inline constexpr float tau=6.28318530718f;
 struct Voice {
@@ -43,7 +49,7 @@ struct Voice {
     bool active=false, down=false, sustained=false;
     int key=0; uint64_t age=0;
     float phase=0, left=0, right=0, group=0, env=0, vel=0, load=0, ripple=0;
-    float motion=0, inc=0, drift=0, pan=0, glow=0, air=0, rise=0, fall=0;
+    float pass=0,swarmAir=0,motion=0, inc=0, drift=0, pan=0, glow=0, air=0, rise=0, fall=0;
 };
 
 // Four unequal delay paths with orthogonal feedback and high frequency damping.
@@ -83,6 +89,7 @@ class Bog {
     std::array<float,4097> sine{};
     std::array<Voice,12> voices{};
     Patch p=scenes[0].values, target=p;
+    Stage stage;
     Mist mist;
     Moss moss;
     float surfaceClock=0;
@@ -102,7 +109,7 @@ class Bog {
     void refresh(Voice& v){
         auto& c=v.colour;
         if(!c.enabled){
-            c.enabled=p[grit]+p[fog]+p[erosion]+p[resonance]+p[acoustic]+p[spectral]+p[closeup]>0;
+            c.enabled=p[grit]+p[fog]+p[erosion]+p[resonance]+p[acoustic]+p[spectral]+p[closeup]+p[sheen]>0;
             if(!c.enabled && p[modulation]==0)return;
         }
         auto z=moss.local[c.zone];
@@ -110,8 +117,7 @@ class Bog {
         for(int i=0;i<Moss::zones;i++)if(i!=c.zone){
             int d=std::abs(i-c.zone);
             float spill=.24f/std::min(d,Moss::zones-d);
-            z.jump=std::max(z.jump,moss.local[i].jump*spill);
-            z.shiver=std::max(z.shiver,moss.local[i].shiver*spill);
+            z.spill(moss.local[i],spill);
         }
         // Match physical partials within ~12 cents. Released voices fade out
         // of the comparison. Never feed an oscillator a neighbour's pitch.
@@ -157,6 +163,15 @@ class Bog {
         level+=(desired-level)*(1-std::exp(-dt/(.35f+11*p[memory]*p[memory])));
         cloud=energy>.0001f?std::hypot(x,y)/energy:0;
         const float centre=std::atan2(y,x)/tau;
+        const float bed=1-p[closeup];
+        const float floor=p[acoustic]*(.2f+.8f*p[closeup]);
+        std::array<float,stems> audible={bed*p[insects],bed*p[swarm],bed*p[wings],bed*p[bubbles],
+             floor*p[tails],floor*p[beetles],floor*p[ants],floor*p[mites],floor*p[spiders]};
+        // Only a sounding voice can attract an animal, never a silent keyboard.
+        if(energy<.001f && stage.visit.request<0)audible={};
+        if(stage.visit.request!=gas&&stage.visit.which!=gas)audible[gas]=0;
+        for(int k=0;k<stems;k++)if(stage.mix.strip[k].gain==0)audible[k]=0;
+        stage.position(dt,p[separation],wind,flight,cloud,moss,audible);
         surfaceClock+=dt*Moss::hz;
         bool step=surfaceClock>=1;
         if(step){surfaceClock-=1;surface();}
@@ -183,6 +198,7 @@ class Bog {
             v.glow=.17f+.78f*p[water]+.42f*pass+.32f*wheel;
             v.air=p[swarm]*(.2f+.8f*breath)*(.5f+level);
             v.pan=std::clamp(v.pan+.19f*agitation*sin1(flight+id),-.98f,.98f);
+            v.pass=pass;v.swarmAir=v.air;
             v.air+=.51f*agitation;
             v.glow+=.34f*agitation+.27f*feedback*breath;
             v.drift=(.00035f+.013f*(1-p[binding]))*(.65f+.55f*breath);
@@ -197,13 +213,13 @@ class Bog {
 public:
     Bog(){for(int i=0;i<=4096;i++) sine[i]=std::sin(tau*float(i)/4096);}
     void prepare(float rate){
-        sr=std::max(22050.f,rate); mist.prepare(sr);
+        sr=std::max(22050.f,rate); mist.prepare(sr); stage.prepare(sr);
         fast=1-std::exp(-32/(sr*.035f)); slow=1-std::exp(-1/(sr*.006f));
         dcCoef=1-std::exp(-tau*7/sr); limitRelease=std::exp(-1/(sr*.14f));
         p=target; panic(); output=0; age=0; bend=wheel=wind=flight=0;
     }
     void panic(){
-        moss.reset();surfaceClock=1;touch=-1;changed=true;++revision;
+        stage.reset();moss.reset();surfaceClock=1;touch=-1;changed=true;++revision;
         voices={}; mist.clear(); pedal=stolen=false; tick=0;
         dc[0]=dc[1]=level=cloud=oldL=oldR=tailL=tailR=0; gain=1;
     }
@@ -238,9 +254,15 @@ public:
     uint64_t mapVersion() const{return revision;}
     void readMap(Moss::Map& map) const{moss.copyMap(map);}
     void disturb(int position){touch=position;}
+    void mixer(const Mixer& next){stage.mix=next;}
+    void invite(int source){stage.visit.request=source;}
+    int visitor() const{return stage.visit.which;}
+    float meter(int k){float x=stage.source[k].reading;stage.source[k].reading=0;return x;}
     float reservoir() const{return level;}
-    void render(float* l,float* r,int n,float volume){
+    void render(float* l,float* r,int n,float volume,const Outputs& out={}){
+        stage.begin(out,target[separation]);
         for(int i=0;i<n;i++){
+            Layers frame{};
             if(!tick) control();
             tick=(tick+1)%32;
             float a=0,b=0;
@@ -259,8 +281,45 @@ public:
                 const float ring=p[bubbles]*v.ripple*(1-v.ripple)*.76f*sin1(5*v.phase)*band(5);
                 const float wing=p[insects]*(.08f+.16f*v.air)*band(2.04f);
                 const float amp=v.vel*v.env*.156f;
+                auto& c=v.colour;
+                float colour=c.enabled?c.tick(sin1(v.phase),sin1(v.phase+.25f),f,slow,p[sheen],p[separation]):0;
+                if(stage.active){
+                    const float distance=1-p[closeup],foot=1+2.6f*p[closeup];
+                    const float bright=distance*(1-c.mix);
+                    const float fourth=sin1(4*v.phase)*band(4),sixth=sin1(6*v.phase)*band(6);
+                    const float fly=bright*.42f*v.pass*(.24f*sin1(2*v.phase)*band(2)+
+                        .16f*sin1(3*v.phase)*band(3)+(.034f+.18f*v.air)*fourth+.09f*v.air*sixth);
+                    const float group=bright*(v.glow-.42f*v.pass)*v.swarmAir*(.18f*fourth+.09f*sixth);
+                    const float base=bright*(root+shine)-fly-group+distance*colour+foot*c.contactSound;
+                    // Keep the low anchor steady as the different layers move away.
+                    float loc=v.pan*(1-.66f*p[separation]);
+                    a+=amp*base*(1-loc);b+=amp*base*(1+loc);
+                    auto add=[&](int k,float x){
+                        frame[k].l+=amp*x*(1-v.pan);
+                        frame[k].r+=amp*x*(1+v.pan);
+                    };
+                    frame[mosquito].l+=amp*distance*wing*sin1(v.left)*(1-v.pan);
+                    frame[mosquito].r+=amp*distance*wing*sin1(v.right)*(1+v.pan);
+                    add(midges,group);add(dragonfly,fly);add(gas,distance*ring);
+                    for(int k=0;k<Moss::kinds;k++)add(ground+k,c.feet[k]*foot);
+                    // A close fly-by exposes wing harmonics or a short tuned scrape.
+                    for(int guest=0;guest<stems;guest++){
+                        float closeness=stage.source[guest].proximity;
+                        if(closeness<.0001f)continue;
+                        if(guest>=ground){
+                            int k=guest-ground;
+                            float texture=k==Moss::beetle||k==Moss::mite?c.mid:c.high;
+                            add(guest,.082f*p[acoustic]*p[tails+k]*closeness*texture);
+                        }else if(guest!=gas){
+                            float buzz=sin1(6*v.left)*band(12.3f)+.52f*sin1(9*v.right)*band(18.4f);
+                            add(guest,.095f*distance*p[insects+guest]*closeness*buzz);
+                        }else{
+                            add(gas,.1f*distance*p[bubbles]*closeness*sin1(5*v.phase)*band(5));
+                        }
+                    }
+                    continue;
+                }
                 if(v.colour.enabled){
-                    float colour=v.colour.tick(sin1(v.phase),sin1(v.phase+.25f),f,slow);
                     float distance=1-p[closeup];
                     float body=distance*((root+shine)*(1-v.colour.mix)+ring+colour)
                               +(1+2.6f*p[closeup])*v.colour.footfall;
@@ -271,10 +330,17 @@ public:
                 a+=amp*(root+shine+ring+wing*sin1(v.left))*(1-v.pan);
                 b+=amp*(root+shine+ring+wing*sin1(v.right))*(1+v.pan);
             }
+            output+=slow*(volume-output);
+            if(stage.active){
+                auto fx=stage.mixFrame(frame,out,i,output,stolen);
+                a+=fx.l;b+=fx.r;
+            }else{
+                for(auto& o:out)if(o.l&&o.r)o.l[i]=o.r[i]=0;
+            }
             if(stolen){tailL=oldL-a;tailR=oldR-b;stolen=false;}
             oldL=a+=tailL; oldR=b+=tailR; tailL*=1-slow; tailR*=1-slow;
             mist.tick(a,b,p[space]);
-            output+=slow*(volume-output); a*=output; b*=output;
+            a*=output; b*=output;
             if(!std::isfinite(a)||!std::isfinite(b)){panic();output=0;a=b=0;}
             dc[0]+=dcCoef*(a-dc[0]); dc[1]+=dcCoef*(b-dc[1]); a-=dc[0];b-=dc[1];
             const float wanted=.87f/std::max(.87f,std::max(std::abs(a),std::abs(b)));

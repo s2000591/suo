@@ -22,6 +22,7 @@ struct Moss {
     using Pressure=std::array<float,zones>;
     struct Cell {
         float wet=0,food=0,trail=0,dent=0,wave=0,fear=0;
+        Densities vibration{};
     };
     struct Animal {
         int position=0,previous=0;
@@ -37,7 +38,22 @@ struct Moss {
     };
     struct Zone {
         float rustle=0,jump=0,weight=0,grazing=0,traffic=0,wet=0,shiver=0;
+        // Keep the origin of each impact through diffusion and saturation.
+        Densities steps{},ring{};
+        float leaps=0,stalk=0;
+        void spill(const Zone& other,float attenuation){
+            if(other.jump*attenuation>jump){
+                jump=other.jump*attenuation;
+                leaps=other.leaps*attenuation;
+            }
+            if(other.shiver*attenuation>shiver){
+                shiver=other.shiver*attenuation;
+                for(int k=0;k<kinds;k++)ring[k]=other.ring[k]*attenuation;
+            }
+        }
     };
+    struct Location {float x=0,y=0,strength=0;};
+    std::array<Location,kinds> source{};
     std::array<Zone,zones> local{};
     std::array<Cell,cells> field{},next{};
     std::array<Animal,capacity> animals{};
@@ -49,7 +65,7 @@ struct Moss {
     float noise(){return randomUnit(seed);}
     void reset(){
         seed=0x75aa7c35u;
-        local={};
+        local={};source={};
         for(int i=0;i<cells;i++){
             const float x=(i%side)*.19634954f,y=(i/side)*.19634954f;
             hollow[i]=unit(.38f+.23f*std::sin(x+y)+.16f*std::cos(2*x-y)
@@ -81,6 +97,8 @@ struct Moss {
             o.trail=c.trail*(.997f-.035f*o.wet*o.wet);
             o.dent=c.dent*(.9992f-.003f*spring[i]);
             o.wave=.50f*c.wave+.096f*(l.wave+r.wave+u.wave+d.wave);
+            for(int k=0;k<kinds;k++)o.vibration[k]=.50f*c.vibration[k]+.096f*
+                (l.vibration[k]+r.vibration[k]+u.vibration[k]+d.vibration[k]);
             o.fear=.75f*c.fear+.046f*(l.fear+r.fear+u.fear+d.fear);
         }
         field.swap(next);
@@ -92,7 +110,10 @@ struct Moss {
             }
             local[zone(touch)].jump=1;
         }
+        for(auto& loc:source)loc.strength*=.82f;
         for(auto& z:local){
+            z.ring={};z.leaps*=.83f;z.stalk*=.79f;
+            for(float& x:z.steps)x*=.71f;
             z.rustle*=.71f; z.jump*=.83f;
             z.weight=z.grazing=z.traffic=z.wet=z.shiver=0;
         }
@@ -105,12 +126,15 @@ struct Moss {
         for(int i=0;i<cells;i++){
             auto& z=local[zone(i)];
             const auto& c=field[i];
+            for(int k=0;k<kinds;k++)z.ring[k]+=c.vibration[k];
             z.weight+=c.dent;z.grazing+=1-c.food;z.traffic+=c.trail;
             z.wet+=c.wet;z.shiver+=c.wave;
         }
         for(auto& z:local){
             z.weight=unit(z.weight*.055f); z.grazing=unit(z.grazing*.013f);
             z.traffic=unit(z.traffic*.052f); z.wet*=float(zones)/cells;
+            float scale=1/std::max(1/.22f,z.shiver);
+            for(float& f:z.ring)f*=scale;
             z.shiver=unit(z.shiver*.22f);
         }
     }
@@ -151,7 +175,12 @@ private:
             case springtail:{
                 bool leap=alarm||noise()<.088f;
                 a.wait=leap?.38f+.65f*noise():.17f+.66f*noise();
-                if(leap){z.jump=unit(z.jump+.36f+.52f*noise());impact=.48f;}
+                if(leap){
+                    float before=z.jump;
+                    z.jump=unit(z.jump+.36f+.52f*noise());
+                    z.leaps+=z.jump-before;
+                    impact=.48f;
+                }
                 else impact=.027f;
                 break;
             }
@@ -167,6 +196,7 @@ private:
                 dest.food=std::max(0.f,dest.food-.34f);
                 a.wait=1.6f+4*noise();impact=.013f;break;
             case spider:
+                z.stalk=unit(z.stalk+.28f);
                 if(dart){
                     here.fear=dest.fear=1;here.trail*=.25f;dest.trail*=.2f;
                     impact=.96f;
@@ -174,8 +204,13 @@ private:
                 a.wait=dart?1.6f+3*noise():.42f+.8f*noise();break;
             default:break;
         }
+        if(impact>source[kind].strength)
+            source[kind]={(choice%side)/15.5f-1,(choice/side)/15.5f-1,impact};
+        float waveBefore=dest.wave,stepsBefore=z.rustle;
         dest.wave=unit(dest.wave+impact*(.5f+.5f*spring[choice]));
         z.rustle=unit(z.rustle+impact*(1-.64f*dest.wet));
+        z.steps[kind]+=z.rustle-stepsBefore;
+        dest.vibration[kind]+=dest.wave-waveBefore;
     }
 };
 }

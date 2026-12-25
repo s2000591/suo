@@ -4,10 +4,10 @@
 namespace {
 constexpr const char* ids[]={"peat","water","insects","swarm","wings","bubbles","binding","pace","memory","attack","release","space",
     "grit","fog","erosion","resonance","coupling","activity","acoustic","spectral","modulation","closeup",
-    "springtails","beetles","ants","mites","spiders","gain"};
+    "springtails","beetles","ants","mites","spiders","separation","sheen","gain"};
 constexpr const char* labels[]={"Turve","Vedenpinta","Hyttyset","Parvi","Korento","Kuplat","Vire","Liike","Muisti","Nousu","Häntä","Sumu",
     "Karheus","Usva","Mureneminen","Yhteisresonanssi","Vuorovaikutus","Levottomuus",
-    "Akustinen","Spektraalinen","Modulaatio","Lähikuva","Hyppyhäntäiset","Kovakuoriaiset","Muurahaiset","Sammalpunkit","Hämähäkit","Taso"};
+    "Akustinen","Spektraalinen","Modulaatio","Lähikuva","Hyppyhäntäiset","Kovakuoriaiset","Muurahaiset","Sammalpunkit","Hämähäkit","Erottelu","Kajo","Taso"};
 constexpr const char* tips[]={
 "Perussävelen paino.","Yläsävelten kirkkaus. Myös modulaatiopyörä avaa pintaa.",
 "Kaksi hieman erivireistä siipeä toisen harmonisen ympärillä.","Surviaissääskien yhteinen liike nostaa ylempiä osasäveliä.",
@@ -30,11 +30,20 @@ constexpr const char* tips[]={
 "Etsivät ravintoa ja jättävät kuiville reiteille polkuja.",
 "Hitaat laiduntajat jättävät sammaleeseen syömäjälkiä.",
 "Väijyvät poluilla. Syöksy pysäyttää hetkeksi kulkijoita.",
+"Erottaa kerrokset stereokuvassa. Turve pysyy lähellä keskustaa.",
+"Lisää hienovaraisesti oktaaveja ja ohuita ylä-ääniä aina 32. osasäveleen asti.",
 "Lähtötaso ennen stereolimitointia."};
 constexpr int N=bog::count+1;
 static_assert(std::size(ids)==N && std::size(labels)==N && std::size(tips)==N);
 using State=juce::AudioProcessorValueTreeState;
 juce::String fi(const char* x){return juce::String::fromUTF8(x);}
+constexpr const char* sourceName[]={"Hyttyset","Parvi","Korento","Kuplat","Hyppyhäntäiset",
+                                     "Kovakuoriaiset","Muurahaiset","Sammalpunkit","Hämähäkit"};
+constexpr const char* sourceId[]={"mosquito","midges","dragonfly","gas","springtail","beetle","ant","mite","spider"};
+enum Channel { trim, rotation, depth, soloOut, columns };
+const char* const suffix[]={"Gain","Angle","Depth","Aux"};
+const char* const heading[]={"Taso","Suunta","Etäisyys","Oma lähtö"};
+juce::String channelId(int k,int col){return juce::String(sourceId[k])+suffix[col];}
 State::ParameterLayout layout(){
     State::ParameterLayout result;
     // Keep the 0.1 gain at its original host index 12.
@@ -50,15 +59,41 @@ State::ParameterLayout layout(){
            i==bog::count?-3.f:bog::scenes[0].values[i],juce::AudioParameterFloatAttributes().withLabel(
               i==bog::count?"dB":i==bog::attack||i==bog::release?"s":"")));
     }
+    result.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"phones",1},"Kuuloke-3D",false));
+    result.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"visits",1},"Naamatusten",0.f,1.f,0.f));
+    for(int k=0;k<bog::stems;k++)for(int col=0;col<columns;col++){
+        juce::ParameterID id{channelId(k,col),1};
+        auto title=fi(sourceName[k])+" / "+fi(heading[col]);
+        if(col==soloOut)result.add(std::make_unique<juce::AudioParameterBool>(id,title,false));
+        else{
+            juce::NormalisableRange<float> range(0.f,1.f,.01f);
+            if(col==rotation)range={-180.f,180.f,1.f};
+            if(col==trim)range={0.f,2.f,.01f};
+            result.add(std::make_unique<juce::AudioParameterFloat>(id,title,range,col==trim?1.f:col==rotation?0.f:.5f));
+        }
+    }
     return result;
 }
 class Suo final: public juce::AudioProcessor {
 public:
-    Suo():AudioProcessor(BusesProperties().withOutput("Out",juce::AudioChannelSet::stereo(),true)){
+    static BusesProperties buses(){
+        BusesProperties properties;
+        properties.addBus(false,"Main",juce::AudioChannelSet::stereo(),true);
+        for(auto name:sourceName)properties.addBus(false,fi(name),juce::AudioChannelSet::stereo(),false);
+        return properties;
+    }
+    Suo():AudioProcessor(buses()){
+        phones=state.getRawParameterValue("phones");
+        visits=state.getRawParameterValue("visits");
+        for(int k=0;k<bog::stems;k++){
+            level[k]=0;
+            for(int col=0;col<columns;col++)channel[k][col]=state.getRawParameterValue(channelId(k,col));
+        }
         for(int i=0;i<N;i++) raw[i]=state.getRawParameterValue(ids[i]);
     }
     State state{*this,nullptr,"SUO",layout()};
-    std::atomic<float> pressure{0};
+    std::atomic<float> pressure{0},level[bog::stems]{};
+    std::atomic<int> call{-1},guest{-1},ports{0};
     std::atomic<int> program{0},touch{-1};
     juce::SpinLock mapLock;
     bog::Moss::Map map{};
@@ -89,24 +124,42 @@ public:
     void setStateInformation(const void* data,int bytes)override{
         if(auto xml=getXmlFromBinary(data,bytes);xml&&xml->hasTagName("SUO")){
             auto t=juce::ValueTree::fromXml(*xml);
-            // Loading a 0.1 project after a new scene must clear new routes.
-            for(int i=bog::grit;i<bog::count;i++){
-                if(t.getChildWithProperty("id",ids[i]).isValid())continue;
+            // Restore missing controls to their original defaults, including the
+            // mixer when opening a 0.1 or 0.2 project after using separate buses.
+            auto restore=[&](const juce::String& id){
+                if(t.getChildWithProperty("id",id).isValid())return;
+                auto* param=state.getParameter(id);
                 juce::ValueTree item("PARAM");
-                item.setProperty("id",ids[i],nullptr);
-                item.setProperty("value",bog::scenes[0].values[i],nullptr);
+                item.setProperty("id",id,nullptr);
+                item.setProperty("value",param->convertFrom0to1(param->getDefaultValue()),nullptr);
                 t.appendChild(item,nullptr);
-            }
+            };
+            restore("phones");restore("visits");
+            for(int k=0;k<bog::stems;k++)for(int col=0;col<columns;col++)restore(channelId(k,col));
+            for(int i=bog::grit;i<bog::count;i++)restore(ids[i]);
             state.replaceState(t);program=std::clamp(int(t.getProperty("scene",0)),0,getNumPrograms()-1);
         }
     }
     bool isBusesLayoutSupported(const BusesLayout& b)const override{
-        return b.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();
+        if(b.outputBuses.size()!=bog::stems+1||!b.inputBuses.isEmpty())return false;
+        if(b.getMainOutputChannelSet()!=juce::AudioChannelSet::stereo())return false;
+        for(int i=1;i<b.outputBuses.size();i++){
+            const auto& bus=b.outputBuses.getReference(i);
+            if(!bus.isDisabled()&&bus!=juce::AudioChannelSet::stereo())return false;
+        }
+        return true;
     }
     void sync(){
         bog::Patch next;
         for(int i=0;i<bog::count;i++)next[i]=raw[i]->load();
         engine.set(next);
+        bog::Mixer mix;
+        mix.headphones=phones->load()>.5f;mix.visits=visits->load();
+        for(int k=0;k<bog::stems;k++){
+            auto row=channel[k];
+            mix.strip[k]={row[trim]->load(),row[rotation]->load(),row[depth]->load(),row[soloOut]->load()>.5f};
+        }
+        engine.mixer(mix);
     }
     void prepareToPlay(double rate,int)override{sync();engine.prepare(float(rate));}
     void releaseResources()override{engine.panic();}
@@ -115,11 +168,26 @@ public:
         out.clear(); if(out.getNumChannels()<2)return;
         sync();
         if(int cell=touch.exchange(-1);cell>=0)engine.disturb(cell);
+        if(int k=call.exchange(-1);k>=0)engine.invite(k);
+        // JUCE packs enabled buses contiguously, so do not assume 2*bus.
+        int offset[bog::stems]{},active=0;
+        for(int k=0;k<bog::stems;k++){
+            auto* bus=getBus(false,k+1);
+            if(!bus||bus->getNumberOfChannels()!=2)continue;
+            int first=bus->getChannelIndexInProcessBlockBuffer(0);
+            if(first>=2&&first+1<out.getNumChannels()){offset[k]=first;active|=1<<k;}
+        }
+        ports=active;
         int at=0;
         const float gain=juce::Decibels::decibelsToGain(raw[bog::count]->load());
         auto until=[&](int end){
             end=std::clamp(end,at,out.getNumSamples());
-            if(end>at)engine.render(out.getWritePointer(0,at),out.getWritePointer(1,at),end-at,gain);
+            if(end>at){
+                bog::Outputs aux{};
+                for(int k=0;k<bog::stems;k++)if(offset[k])
+                    aux[k]={out.getWritePointer(offset[k],at),out.getWritePointer(offset[k]+1,at)};
+                engine.render(out.getWritePointer(0,at),out.getWritePointer(1,at),end-at,gain,aux);
+            }
             at=end;
         };
         for(auto event:midi){
@@ -135,6 +203,11 @@ public:
             else if(m.isControllerOfType(1))engine.mod(m.getControllerValue()/127.f);
         }
         until(out.getNumSamples());midi.clear();pressure=engine.reservoir();
+        guest=engine.visitor();
+        for(int k=0;k<bog::stems;k++){
+            float peak=engine.meter(k);
+            if(peak>level[k].load())level[k]=peak;
+        }
         if(published!=engine.mapVersion()){
             juce::SpinLock::ScopedTryLockType lock(mapLock);
             if(lock.isLocked()){engine.readMap(map);published=engine.mapVersion();}
@@ -143,6 +216,7 @@ public:
 private:
     bog::Bog engine;
     std::atomic<float>* raw[N]{};
+    std::atomic<float> *phones=nullptr,*visits=nullptr,*channel[bog::stems][columns]{};
 };
 
 class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
@@ -156,13 +230,122 @@ class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
     using Moss=bog::Moss;
     Moss::Map map{};
     const juce::Rectangle<int> plot{27,368,224,224};
+    juce::TextButton page{"Tila ja lähdöt"},phoneButton{"Kuuloke-3D"};
+    juce::Slider visits;
+    juce::TextButton select[bog::stems],attract[bog::stems];
+    juce::Slider strip[bog::stems][soloOut];
+    std::unique_ptr<State::ButtonAttachment> separate[bog::stems],phoneLink;
+    std::unique_ptr<State::SliderAttachment> visitLink,mixLinks[bog::stems][soloOut];
+    float peaks[bog::stems]{};
+    bool mixing=false;
+    void changePage(){
+        mixing=page.getToggleState();
+        page.setButtonText(mixing?fi("Takaisin suolle"):fi("Tila ja lähdöt"));
+        for(int i=0;i<bog::count;i++)knob[i].setVisible((i>=bog::separation)==mixing);
+        visits.setVisible(mixing);
+        for(int k=0;k<bog::stems;k++){
+            select[k].setVisible(mixing);
+            attract[k].setVisible(mixing);
+            for(auto& c:strip[k])c.setVisible(mixing);
+        }
+        repaint();
+    }
+    void setupMixer(){
+        auto button=[&](juce::TextButton& b,bool toggle){
+            b.setClickingTogglesState(toggle);
+            b.setColour(juce::TextButton::buttonColourId,juce::Colour(0xff244141));
+            b.setColour(juce::TextButton::buttonOnColourId,mint);
+            b.setColour(juce::TextButton::textColourOnId,ink);
+            b.setColour(juce::TextButton::textColourOffId,juce::Colours::ivory);
+            addAndMakeVisible(b);
+        };
+        auto slider=[&](juce::Slider& v,juce::Colour c){
+            v.setSliderStyle(juce::Slider::LinearHorizontal);
+            v.setTextBoxStyle(juce::Slider::TextBoxRight,false,56,19);
+            v.setColour(juce::Slider::backgroundColourId,juce::Colour(0xff344a47));
+            v.setColour(juce::Slider::thumbColourId,c);
+            v.setColour(juce::Slider::trackColourId,c.withAlpha(.66f));
+            v.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
+            addAndMakeVisible(v);
+        };
+        button(page,true);button(phoneButton,true);
+        phoneButton.setTooltip(fi("MIT KEMAR • Bill Gardner & Keith Martin, 1994. Käytä tavallisia stereokuulokkeita."));
+        phoneLink=std::make_unique<State::ButtonAttachment>(synth.state,"phones",phoneButton);
+        page.onClick=[this]{changePage();};
+        slider(visits,gold);
+        visitLink=std::make_unique<State::SliderAttachment>(synth.state,"visits",visits);
+        visits.setNumDecimalPlacesToDisplay(2);visits.setName("Naamatusten");
+        visits.setTooltip(fi("Kuinka usein joku tulee korvan viereen. Nollassa vain omasta kutsusta."));
+        for(int k=0;k<bog::stems;k++){
+            button(select[k],true);button(attract[k],false);
+            select[k].setName(fi(sourceName[k])+" / "+fi(heading[soloOut]));
+            select[k].setButtonText("Out "+juce::String(k+2));
+            select[k].setTooltip(fi("Siirrä ääni omalle stereoparille. Avaa vastaava lähtö myös DAW:ssa."));
+            separate[k]=std::make_unique<State::ButtonAttachment>(synth.state,channelId(k,soloOut),select[k]);
+            attract[k].setButtonText(fi("Kutsu"));
+            attract[k].setName(fi("Kutsu lähelle / ")+fi(sourceName[k]));
+            attract[k].setTooltip(fi("Soita ja kutsu kuuluva lähde hetkeksi korvan viereen."));
+            attract[k].onClick=[this,k]{synth.call=k;};
+            for(int col=0;col<soloOut;col++){
+                auto& v=strip[k][col];
+                slider(v,col==rotation?gold:col==depth?blue:mint);
+                v.setName(fi(sourceName[k])+" / "+fi(heading[col]));
+                mixLinks[k][col]=std::make_unique<State::SliderAttachment>(synth.state,channelId(k,col),v);
+                if(col==rotation)v.setTextValueSuffix(fi("°"));
+                v.setDoubleClickReturnValue(true,col==rotation?0:col==trim?1:.5);
+                v.setTooltip(fi(col==rotation?"Käännä lentorataa asteina.":col==trim?
+                    "Tason kerroin. 1,00 on alkuperäinen taso.":"Vasemmalle lähelle, oikealle kauas. Kaksoisnapsautus palauttaa keskelle."));
+            }
+        }
+        changePage();
+    }
+    void paintMixer(juce::Graphics& g){
+        constexpr auto left=juce::Justification::centredLeft;
+        constexpr auto centre=juce::Justification::centred;
+        g.setFont(juce::FontOptions(15.f));
+        g.setColour(mint);
+        g.drawText("Erottelu",28,111,85,32,left);g.drawText("Kajo",345,111,64,32,left);
+        g.setColour(gold);g.drawText("Naamatusten",640,111,105,32,left);
+        g.setFont(juce::FontOptions(13.f,juce::Font::bold));g.setColour(mint);
+        g.drawText("KERROS",28,163,155,25,left);
+        g.drawText("TASO",207,163,151,25,centre);
+        g.drawText("SUUNTA",363,163,167,25,centre);
+        g.drawText(fi("ETÄISYYS"),537,163,149,25,centre);
+        g.drawText(fi("LÄHELLE"),691,163,77,25,centre);
+        g.drawText(fi("OMA LÄHTÖ"),778,163,99,25,centre);
+        g.drawText("REITTI",881,163,82,25,centre);
+        int available=synth.ports.load(),visitor=synth.guest.load();
+        for(int k=0;k<bog::stems;k++){
+            int y=189+k*39;
+            juce::Colour colour=k<bog::ground?gold:species[k-bog::ground];
+            if(k==visitor||k%2==0){
+                g.setColour(k==visitor?gold.withAlpha(.17f):mint.withAlpha(.045f));
+                g.fillRoundedRectangle(19.f,float(y),950.f,37.f,5.f);
+            }
+            g.setColour(colour);g.fillEllipse(29.f,y+14.f,8.f,8.f);
+            g.setFont(juce::FontOptions(15.f));
+            g.drawText(fi(sourceName[k]),47,y,133,36,left);
+            g.setColour(colour.withAlpha(.15f));g.fillRect(174,y+9,4,18);
+            int h=int(18*bog::unit(std::sqrt(peaks[k]*12)));
+            g.setColour(colour);g.fillRect(174,y+27-h,4,h);
+            bool picked=select[k].getToggleState();
+            bool mapped=available&(1<<k);
+            g.setColour(picked?(mapped?mint:gold):juce::Colours::ivory);
+            g.drawText(picked?(mapped?"Out "+juce::String(k+2):"Main *"):"Main",881,y,82,36,centre);
+        }
+        g.setFont(juce::FontOptions(14.f));
+        g.setColour(blue);
+        g.drawText(fi("* Avaa valittu stereolähtö myös DAW:ssa. Suljettu lähtö kuuluu pääkanavassa."),28,549,932,24,left);
+        g.setColour(mint);
+        g.drawText(fi("Kutsu toimii soittaessa. Sammalen asukkaat tarvitsevat Akustinen-säädintä."),28,573,932,22,left);
+    }
     void readMap(){
         juce::SpinLock::ScopedLockType lock(synth.mapLock);
         map=synth.map;
     }
     void touch(const juce::MouseEvent& e){
         auto pos=e.getPosition();
-        if(plot.contains(pos)){
+        if(!mixing&&plot.contains(pos)){
             auto cell=pos-plot.getPosition();
             synth.touch=Moss::index(cell.x/7,cell.y/7);
         }
@@ -170,7 +353,7 @@ class Panel final:public juce::AudioProcessorEditor, private juce::Timer {
     void mouseDown(const juce::MouseEvent& e) override{touch(e);}
     void mouseDrag(const juce::MouseEvent& e) override{touch(e);}
     juce::Colour accent(int i)const{
-        if(i==bog::count)return mint;
+        if(i>=bog::separation)return mint;
         if(i>=bog::tails)return species[i-bog::tails];
         if(i>=bog::acoustic)return blue;
         if(i>=bog::grit||(i>=2&&i<=5))return gold;
@@ -201,19 +384,36 @@ public:
             if(i==bog::attack||i==bog::release)k.setTextValueSuffix(" s");
             if(i==bog::count)k.setTextValueSuffix(" dB");
         }
-        readMap();setSize(988,656);startTimerHz(20);
+        setupMixer();readMap();setSize(988,656);startTimerHz(20);
     }
     void timerCallback()override{
         readMap();
         if(!scenes.isPopupActive())scenes.setSelectedId(synth.getCurrentProgram()+1,juce::dontSendNotification);
-        repaint(0,0,988,98);repaint(plot);repaint(0,609,555,47);
+        for(int k=0;k<bog::stems;k++)peaks[k]=std::max(.82f*peaks[k],synth.level[k].exchange(0));
+        repaint(0,0,988,98);
+        if(mixing)repaint(19,189,950,351);
+        else repaint(plot);
+        repaint(0,609,610,47);
     }
     void resized()override{
-        scenes.setBounds(705,24,248,34);
+        scenes.setBounds(744,22,214,34);
+        phoneButton.setBounds(594,22,137,34);
+        page.setBounds(323,22,146,34);
+        knob[bog::separation].setBounds(101,111,210,32);
+        knob[bog::sheen].setBounds(398,111,210,32);
+        visits.setBounds(747,111,210,32);
+        for(int k=0;k<bog::stems;k++){
+            int y=194+k*39;
+            strip[k][trim].setBounds(197,y,158,26);
+            strip[k][rotation].setBounds(361,y,167,26);
+            strip[k][depth].setBounds(533,y,151,26);
+            attract[k].setBounds(695,y,70,26);
+            select[k].setBounds(786,y,83,26);
+        }
         for(int i=0;i<bog::grit;i++)knob[i].setBounds(18+i%6*96,128+i/6*105,94,77);
         for(int i=bog::grit;i<bog::acoustic;i++)knob[i].setBounds(741,112+(i-bog::grit)*35,226,28);
         for(int i=bog::acoustic;i<bog::tails;i++)knob[i].setBounds(786,396+(i-bog::acoustic)*36,181,28);
-        for(int i=bog::tails;i<bog::count;i++)knob[i].setBounds(418,398+(i-bog::tails)*39,214,28);
+        for(int i=bog::tails;i<bog::separation;i++)knob[i].setBounds(418,398+(i-bog::tails)*39,214,28);
         knob[bog::count].setBounds(690,617,277,28);
     }
     void paint(juce::Graphics& g)override{
@@ -235,16 +435,19 @@ public:
         g.setColour(juce::Colours::ivory);g.setFont(juce::FontOptions(43.f,juce::Font::bold));
         g.drawText("S U O",27,6,170,57,left);
         g.setFont(juce::FontOptions(13.f));
-        g.drawText("0.2.0   /   RAHKASAMMAL",173,27,220,24,left);
+        g.drawText("0.3.0   /   LENTOREITIT",162,27,158,24,left);
         g.setColour(mint.withAlpha(.22f));
+        g.fillRect(27,609,934,1);
+        if(mixing)paintMixer(g);
+        else{
         g.fillRect(604,111,1,206);g.fillRect(27,337,934,1);
-        g.fillRect(648,366,1,224);g.fillRect(27,609,934,1);
+        g.fillRect(648,366,1,224);
         g.setFont(juce::FontOptions(15.f));
         for(int i=0;i<bog::grit;i++){
             g.setColour(accent(i));
             g.drawText(fi(labels[i]),18+i%6*96,106+i/6*105,94,24,juce::Justification::centred);
         }
-        for(int i=bog::grit;i<bog::count;i++){
+        for(int i=bog::grit;i<bog::separation;i++){
             int y=knob[i].getY();
             g.setColour(juce::Colours::ivory);
             if(i<bog::acoustic)g.drawText(fi(labels[i]),625,y,116,28,left);
@@ -279,8 +482,15 @@ public:
             }
             start+=Moss::population[k];
         }
-        g.setColour(mint.withAlpha(.23f));g.fillRect(147,629,355,4);
-        g.setColour(mint);g.fillRect(147,629,int(355*level),4);
+        }
+        g.setFont(juce::FontOptions(14.f));
+        g.setColour(mint.withAlpha(.23f));g.fillRect(147,629,216,4);
+        int visitor=synth.guest.load();
+        if(visitor>=0){
+            g.setColour(gold);
+            g.drawText(fi("Lähellä  /  ")+fi(sourceName[visitor]),390,615,213,34,left);
+        }
+        g.setColour(mint);g.fillRect(147,629,int(216*level),4);
         g.drawText("Vedenpaine",29,615,110,34,left);
         g.drawText("Taso",634,615,50,34,left);
     }

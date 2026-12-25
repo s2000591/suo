@@ -1,8 +1,49 @@
-# Suo 0.2.0
+# Suo 0.3.0
 
 Suo on 12-ääninen ambient-syntetisaattori (VST3 ja standalone). Jokainen soiva sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
 
-## Uutta versiossa 0.2.0
+## Lentoreitit • 0.3.0
+
+Aloita **Lammen yllä** -presetistä ja pidä sointua pohjassa. Valitse **Tila ja lähdöt**. Kokeile ensin tavallista stereota ja kytke sitten **Kuuloke-3D** tavallisilla stereokuulokkeilla. Kytke kuunteluketjussa mahdollisesti oleva toinen tilaprosessori pois vertailun ajaksi. Kuuloketila, **Naamatusten**, reititykset ja lähdekohtainen miksaus säilyvät presettiä vaihtaessa ja tallentuvat projektin tilaan.
+
+- **Naamatusten** säätää satunnaisten lähikäyntien tiheyttä. Nolla estää automaattiset vierailut. Yksi kuuluva eläin kerrallaan irtoaa, vaihtaa korkeutta ja etäisyyttä ja palaa takaisin. Lähellä siivistä erottuu lisää harmonisia ja pieneliöistä lyhyt rahahdus. Valinta painottuu aktiivisiin lähteisiin.
+- **Kutsu** tuo kyseisen rivin lähteen lähelle heti soittaessasi. Myös kuplan voi kutsua. Pohjalla pitää olla soiva ääni ja kyseisen lähteen on oltava auki. Pintaeläimille tarvitaan myös Akustinen-säädintä. Käynnissä oleva vieras näkyy alapalkissa.
+- **Erottelu** siirtää bassopohjaa keskelle ja antaa eri kerroksille omat liikeradat. **Kajo** lisää oktaavipainotteisia harmonisia sekä kevyen kaistan osasävelille 19–32. Kokeile ensin arvoja 0,10–0,30. Molemmat säätimet ovat presettikohtaisia ja aluksi nollassa 18 aiemmassa soinnissa.
+- Säädä lähteiden tasoa kertoimella 0–2, käännä niiden liikerataa ±180° ja muuta etäisyyttä. Kauempana ääni vaimenee ja tummuu. Kaksoisnapsautus palauttaa oletuksen. Äänen tasoa voi säätää myös nollaan eläimen pysyessä mukana simulaatiossa.
+- **Sääskiparvi** tuo siivet etualalle, **Kultasiipi** näyttää Kajon kirkkaamman puolen ja **Sammalhuone** painottaa lattian tasolla kulkevia ääniä.
+
+### Lajikohtaiset VST3-lähdöt
+
+Esimerkiksi hyppyhäntäiset granulaariseen suotimeen saat näin.
+
+1. Valitse **Sammalhuone** ja avaa DAW:ssa Suon kuudes stereolähtö omalle mikseriraidalleen.
+2. Napsauta Hyppyhäntäiset-rivin **Out 6** -painiketta. Tarkista, että myös oikean reunan reittisarakkeessa lukee **Out 6**.
+3. Lisää granulaarisuodin sille raidalle. Voit ajaa useita stereopareja yhteiseen ryhmäkanavaan DAW:ssa.
+
+| Stereopari | Kanavat | Sisältö |
+|---|---|---|
+| Main | 1–2 | Pohja, sävy, kosketus, yhteinen Sumu ja kaikki erottelemattomat lähteet |
+| Out 2 | 3–4 | Hyttyset |
+| Out 3 | 5–6 | Parvi |
+| Out 4 | 7–8 | Korento |
+| Out 5 | 9–10 | Kuplat |
+| Out 6 | 11–12 | Hyppyhäntäiset |
+| Out 7 | 13–14 | Kovakuoriaiset |
+| Out 8 | 15–16 | Muurahaiset |
+| Out 9 | 17–18 | Sammalpunkit |
+| Out 10 | 19–20 | Hämähäkit |
+
+Numerot kuvaavat järjestystä kaikkien lähtöjen ollessa auki. DAW voi näyttää aukollisen kokoonpanon tiiviimmin. **Main \*** tarkoittaa, että valittu lähtö on isännässä kiinni. Ääni palaa silloin pääkanavaan. Myös standalone toimii stereona. Tasonäytöt ovat käytössä kerroksia eroteltaessa.
+
+Avoin ja valittu erillislähtö siirtää äänen pois Mainista ennen yhteistä kaikua. Mukana ovat lähteen oma stereokuva tai kuulokekäsittely, tasonsäätö, lähtötaso, DC-esto ja erillinen stereorajoitin. Reititys vaihtuu pehmeästi. Mahdollinen aiempi kaikuhäntä vaimenee loppuun. Eläimen vaikutukset muihin kerroksiin jäävät voimaan. Esimerkiksi kovakuoriaisen säikäyttämä hyppyhäntäinen kuuluu omassa lähdössään.
+
+### Kuulokemallin alkuperä
+
+Kuuloketila käyttää Bill Gardnerin ja Keith Martinin [MIT KEMAR -mittauksia](https://sound.media.mit.edu/resources/KEMAR.html) (© 1994 MIT Media Laboratory). Lähdeaineistona on libmysofa-paketin MIT_KEMAR_normal_pinna.sofa. Työkalu tools/kemar.py tuottaa mukaan käännetyt, yhteiseltä taajuusväritteeltään tasatut minimivaihesuodattimet ja korvien aikaerot. Erillistä tietokantaa tai verkkoyhteyttä ei tarvita soitettaessa.
+
+Suo interpoloi suuntaa ja korkeutta liikkuville lähteille. Kuuntelijan oma pään muoto ja kuulokkeet vaikuttavat etenkin korkeuden ja etu–takasuunnan aistimiseen. Malli on yhteinen kaikille, ja pää pysyy paikallaan. Yli 88 kHz:n taajuuksilla kuulokesuodatus toimii sisäisesti puolella tai neljänneksellä näytteenottotaajuudesta. Muu soitin toimii isännän taajuudella.
+
+## Rahkasammal • 0.2.0
 
 Aloita **Kasteesta**. Pidä matalaa sointua pitkään, vedä hiirellä sammaleella ja kuuntele, miten pinta vastaa. Nosta **Lähikuvaa** kuullaksesi askeleet läheltä. Presetti **Suurennuslasi** jättää kuuluviin pelkän akustisen pinnan. Myös siihen tarvitaan koskettimia. Pieneliöt muuttavat sointia ja tilaa, sävelet soitat itse.
 
