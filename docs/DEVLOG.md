@@ -2,6 +2,36 @@
 
 Uusin merkintä on ensin. [README](../README.md) kuvaa säätimet ja reitityksen. Päiväkirjassa ovat perustelut, kokeet ja avoimet kysymykset.
 
+## 25.12.2026 · 0.5.0 – suo muistaa ja soi itsekseen
+
+[Muisti](../Source/Peat.h) · [Vapaat äänet](../Source/Wild.h) · [Testit](../tests/Test.cpp)
+
+**Omistajan tavoite.** Ehkä ennemmin paikka, jota kuunnellaan, mutta soittimenakin käytettävä. Erityisesti rauhallisia ambient-padeja, ei Mehiläispesän tapaista trancesyntikkaa.
+
+### Mitä tehtiin ja miksi
+
+- **Turvemuisti.** Aiemmin simulaatio oli syvempi kuin se, mitä siitä kuului, ja kaikki loppui häntään. Nyt jokaisella koskettimella on kaksi kerrosta: tuore täyttyy soittaessa (6 s) ja valuu syvään (9 s), joka haalistuu (puoliintumisaika 240 s). Haamu on neljä kapeaa kohinaresonanssia osasävelillä 1, 2, 3 ja 5, joten se huojuu eikä kuulosta toistetulta nuotilta. Vanha muisto on tummempi ja enintään 17 senttiä alavireinen.
+- **Takaisinkytkentä.** Herännyt haamu jättää turpeeseen 12 % syvyydestään. Muisto elää siis pidempään, jos se herää usein, mutta tunnin jatkuva herättely pysyi testissä rajoissa.
+- **Vapaus** on yksi liuku viritetystä omaan ääneen. Eläimen sävelkorkeus haetaan lähimmästä soitetun sävelen harmonisesta ja vapautetaan logaritmisesti. Parillisilla kaistoilla on hyrisevä sammakko, parittomilla kupliva viitasammakko. Äänet ovat tulkintoja: niitä ei ole verrattu äänitteisiin.
+- **Taivaanvuohi:** yhdestä kolmeen syöksyä sarjassa, hurina noin 385 Hz ja siiveniskut noin 10 kertaa sekunnissa.
+- **Tuuli ja vapaat askeleet** lisättiin, koska ilman niitä eläinten välissä oli täysi hiljaisuus. Tämä oli Clauden oma lisäys.
+- **Tasapaino.** Ensimmäisessä versiossa hyttynen oli Yösuossa 7 dB haamuja kovempi ja sammakko lähes kuulumaton. Lopullisessa eläinten 0,1 s:n huiput jäävät välille −27…−38 dB (askeleet hiljempaa), kun pad on noin −21 dB.
+
+### Testit ja tulokset
+
+- `remembering`: vajoaminen, puoliintuminen, sukulaissävelet, rajallisuus, paluu hiljaisuudesta, säilyminen (panic, prepare, tallennus) ja viallinen data. `freeVoices`: suo soi ilman nuotteja vain Vapauden ollessa auki, viritys toimii ja eläinten liikkeet pysyvät samoina Vapaudesta riippumatta. `mixer` tarkistaa myös uudet lähdöt.
+- Aiemmat 24 presettiä renderöityvät bitilleen kuten 0.4.0 (9 s, stereo ja Kuuloke-3D, nuotit, kosketus ja kutsu; Linux, GCC 13, -O2).
+- Moottoritestit läpi Releasena sekä ASanilla ja UBSanilla. Plugin ajettiin JUCE-testi-isännässä Linuxissa: tila tallentuu, muisti säilyy myös projektissa, joka tallennetaan ennen ensimmäistäkään äänilohkoa, ja 0.4.0:n tila avautuu hiljaisena.
+- Kuorma kolmen äänen soinnulla uusissa preseteissä noin 4–7 % yhdestä ytimestä, Kuuloke-3D:llä Yösuossa noin 14 %.
+- **Ei kuunneltu.** Tasot ja sävelkorkeudet on mitattu, sointia ei ole arvioitu korvin. DAW-testiä ei ole tehty.
+- Korjattiin myös kaksi ohjetekstiä, joiden ä-kirjaimet näkyivät väärin.
+
+### Avoinna
+
+1. Kuuluvatko haamut muistona vai uutena nuottina? Ovatko ne sopivan harvassa?
+2. Ovatko sammakko ja taivaanvuohi tunnistettavia vai pelkkiä efektejä? Oikeat äänitteet auttaisivat virittämään.
+3. Satunnainen paluu ja tallentuva muisti tekevät renderöinnistä joka kerta vähän erilaisen. Tarvitaanko lukitus kappaleen kohtaan?
+
 ## 25.12.2026 · 0.4.0 – sama suo, erilainen sointi
 
 [Muutos a3cbb09](https://github.com/s2000591/suo/commit/a3cbb09bbbb98885a7b67f0f835c5f32b3522f74) · [Rantamalli](../Source/Shore.h) · [Äänisynteesi](../Source/Bog.h) · [Testit](../tests/Test.cpp)

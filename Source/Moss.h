@@ -37,6 +37,8 @@ struct Moss {
         ShoreView shore[zones]{};
         PatchView field[cells]{};
         int locations[capacity]{},number[kinds]{};
+        std::array<float,128> fresh{},deep{},ghost{}; // peat memory by MIDI key
+        float bird=-1; // progress of a snipe's dive, negative when on the ground
     };
     struct Zone {
         float rustle=0,jump=0,weight=0,grazing=0,traffic=0,wet=0,shiver=0;

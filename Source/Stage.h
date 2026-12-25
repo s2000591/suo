@@ -5,7 +5,9 @@
 namespace bog {
 // Each sound has a fixed stereo pair in addition to the main output.
 // The indices in this enum are also the order of the VST3 aux buses.
-enum Stem { mosquito, midges, dragonfly, gas, ground, stems=ground+Moss::kinds };
+// Residents can make a close visit. Later sources have voices of their own.
+enum Stem { mosquito, midges, dragonfly, gas, ground, residents=ground+Moss::kinds,
+            frogStem=residents, snipeStem, ghostStem, stems };
 struct Outlet {float *l=nullptr,*r=nullptr;};
 using Outputs=std::array<Outlet,stems>;
 using Layers=std::array<Pair,stems>;
@@ -39,14 +41,14 @@ struct Visits {
     int which=-1,request=-1;
     float time=0,duration=1,wait=2.2f,side=1,amount=0;
     void update(float dt,float frequency,const std::array<float,stems>& audible){
-        if(request>=0 && request<stems && audible[request]>0){
+        if(request>=0 && request<residents && audible[request]>0){
             which=request;time=0;
         }else if(which<0 && frequency>0){
             float total=0;
             for(float w:audible)total+=w;
             if(total>0 && (wait-=dt*(.24f+frequency*1.35f))<=0){
                 float pick=randomUnit(seed)*total;
-                for(int j=0;j<stems;j++)if((pick-=audible[j])<0){which=j;break;}
+                for(int j=0;j<residents;j++)if((pick-=audible[j])<0){which=j;break;}
                 time=0;
             }
         }
@@ -132,6 +134,15 @@ struct Stage {
     std::array<Emitter,stems> source{};
     float headphoneMix=0,filter=0,slew=0,dc=0,release=0;
     bool active=false,first=true;
+    bool wild=false;                       // free sources in use
+    float frogAz=0,birdAz=0,birdEl=45;
+    void place(float dt,float wind){
+        if(!active)return;
+        auto set=[&](int k,float az,float el,float width){source[k].aim(mix.strip[k],az,el,width,visit,k,dt);};
+        set(frogStem,frogAz,-16,0);
+        set(snipeStem,birdAz,birdEl,1);
+        set(ghostStem,70*std::sin(6.28318f*wind),-30,0);
+    }
     void reset(){
         for(auto& e:source)e=Emitter{};
         visit={};active=false;first=true;
@@ -177,7 +188,9 @@ struct Stage {
         if(headphoneMix<.00001f)headphoneMix=0;
         if(headphoneMix>.99998f)headphoneMix=1;
         Pair main{};
-        for(int k=0;k<stems;k++){
+        const int used=wild?stems:residents;
+        for(int k=used;k<stems;k++)if(out[k].l&&out[k].r)out[k].l[sample]=out[k].r[sample]=0;
+        for(int k=0;k<used;k++){
             auto& e=source[k];
             Pair raw=frame[k];
             if(stolen)e.residual=e.last+raw*(-1);

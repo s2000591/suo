@@ -1,8 +1,32 @@
-# Suo 0.4.0
+# Suo 0.5.0
 
-Suo on 12-ääninen ambient-syntetisaattori (VST3 ja standalone). Jokainen soiva sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
+Suo on 12-ääninen syntetisaattori rauhallisiin ambient-padeihin (VST3 ja standalone). Se on myös paikka, jota voi vain kuunnella: **Vapaus**-säädin antaa eläimille omat äänet, ja silloin suo soi ilman koskettimia. Kun Vapaus, Turvemuisti ja Taivaanvuohi ovat nollassa, jokainen sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
 
 [Kehityspäiväkirja – ratkaisujen perustelut, mittaukset ja jatkokokeet](docs/DEVLOG.md)
+
+## Suo muistaa • 0.5.0
+
+Aloita **Turpeen muistista**: pidä rauhallista sointua kymmenisen sekuntia, päästä irti ja odota. Valitse sitten **Yösuo** ja ole soittamatta mitään.
+
+| Säädin | Vaikutus |
+|---|---|
+| Turvemuisti | Soitetut sävelet painuvat turpeeseen ja palaavat hitaina, tummina haamuina. Uusi sävel herättää sukulaisiaan (oktaavi, kvintti, kvartti, terssi). Hiljaisuudessa haamuja nousee itsestään, ja askeleet ja kurnutus lisäävät niitä. |
+| Vapaus | Vasemmalla eläimet elävät soitetuissa sävelissä kuten ennen. Oikealla sammakot, hyttyset ja askeleet soivat omilla äänillään ja taustalla käy tuuli. Välissä eläinten sävelkorkeus vetää kohti soitettuja säveliä tai vahvinta muistoa. |
+| Taivaanvuohi | Soidinlennon syöksyjen tiheys. Pyrstösulkien hurina laskeutuu korkealta, parhaiten Kuuloke-3D:llä. Jos Vapaus on nollassa, vuohi lentää vain soittaessa ja soitetussa harmoniassa. |
+
+**Unohda** tyhjentää muistin. Muisti näkyy kartalla violetteina laikkuina (matalat sävelet alhaalla), ja soivan haamun ympärillä on rengas. Muisti karttuu, vaikka Turvemuisti olisi kiinni, ja se tallentuu projektiin. Puoliintumisaika on neljä minuuttia. Koska muisti jää talteen, sama kappale voi soida toisella kerralla eri tavalla. Paina Unohda ennen renderöintiä, jos haluat lähteä tyhjästä.
+
+| Presetti | Kuunteluvinkki |
+|---|---|
+| Turpeen muisti | Soitin: hidas pad, jonka sävelet palaavat. Hiljenee kokonaan, jos mitään ei ole soitettu. |
+| Aamu-usva | Hitain ja pehmein. Pitkä nousu, sammakoita ei ole. |
+| Yösuo | Paikka: soi ilman koskettimia. Yksikin matala sointu jää kummittelemaan. |
+| Viritetty yö | Sama yö, mutta eläimet hakeutuvat soittamaasi harmoniaan. |
+| Soidin | Taivaanvuohi etualalla. |
+
+Uudet lähdöt ovat vanhojen perässä: **Out 11** Sammakot, **Out 12** Taivaanvuohi ja **Out 13** Haamut. Sammakoiden oma lähtö saa ääntä vain, kun Vapaus on yli nollan. Vapaat hyttyset ja askeleet kulkevat vanhoissa lähdöissään, tuuli pääkanavassa.
+
+Uudet säätimet ovat nollassa kaikissa 24 aiemmassa presetissä ja vanhoissa projekteissa. Aiemmat parametri-indeksit säilyvät. Isäntä, joka muistaa pluginin lähtöjen määrän, voi vaatia Suon lisäämistä uudelleen, jotta uudet lähdöt näkyvät.
 
 ## Marjasuo • 0.4.0
 
@@ -51,6 +75,9 @@ Esimerkiksi hyppyhäntäiset granulaariseen suotimeen saat näin.
 | Out 8 | 15–16 | Muurahaiset |
 | Out 9 | 17–18 | Sammalpunkit |
 | Out 10 | 19–20 | Hämähäkit |
+| Out 11 | 21–22 | Sammakot (Vapaus) |
+| Out 12 | 23–24 | Taivaanvuohi |
+| Out 13 | 25–26 | Haamut |
 
 Numerot kuvaavat järjestystä kaikkien lähtöjen ollessa auki. DAW voi näyttää aukollisen kokoonpanon tiiviimmin. **Main \*** tarkoittaa, että valittu lähtö on isännässä kiinni. Ääni palaa silloin pääkanavaan. Myös standalone toimii stereona. Tasonäytöt ovat käytössä kerroksia eroteltaessa.
 
