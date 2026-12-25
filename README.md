@@ -2,6 +2,8 @@
 
 Suo on 12-ääninen ambient-syntetisaattori (VST3 ja standalone). Jokainen soiva sävel tulee MIDI-koskettimelta. Kaikki kerrokset syntyvät reaaliajassa ilman sampleja. Kosketusvoimakkuus määrää äänen tason ja vaikuttaa vedenpaineeseen.
 
+[Kehityspäiväkirja – ratkaisujen perustelut, mittaukset ja jatkokokeet](docs/DEVLOG.md)
+
 ## Marjasuo • 0.4.0
 
 Aloita **Marjasuosta** ja pidä yhtä säveltä tai sointua pitkään. Seuraa kartan keltaisia ja punaisia marjoja sekä vihreitä renkaita. Kokeile nostaa **Ärhäkkyys** hitaasti nollasta täysille kesken pidon. **Rämeen raivo** aloittaa lähes täydellä ärhäkkyydellä. Molemmat näkymät näyttävät neljä uutta säädintä.
