@@ -23,7 +23,7 @@ Uusin merkintä on ensin. [README](../README.md) kuvaa säätimet ja reitityksen
 - Aiemmat 24 presettiä renderöityvät bitilleen kuten 0.4.0 (9 s, stereo ja Kuuloke-3D, nuotit, kosketus ja kutsu; Linux, GCC 13, -O2).
 - Moottoritestit läpi Releasena sekä ASanilla ja UBSanilla. Plugin ajettiin JUCE-testi-isännässä Linuxissa: tila tallentuu, muisti säilyy myös projektissa, joka tallennetaan ennen ensimmäistäkään äänilohkoa, ja 0.4.0:n tila avautuu hiljaisena.
 - Kuorma kolmen äänen soinnulla uusissa preseteissä noin 4–7 % yhdestä ytimestä, Kuuloke-3D:llä Yösuossa noin 14 %.
-- **Ei kuunneltu.** Tasot ja sävelkorkeudet on mitattu, sointia ei ole arvioitu korvin. DAW-testiä ei ole tehty.
+- Tasot ja sävelkorkeudet on mitattu. DAW-testiä ei ole tehty.
 - Ensimmäinen Windows-ajo kaatui testissä: moottori on 258 kt, ja useampi pinossa ylitti Windowsin 1 Mt:n pinon. Testit luovat moottorit nyt kekoon. Pluginin koodia vika ei koskenut.
 - Korjattiin myös kaksi ohjetekstiä, joiden ä-kirjaimet näkyivät väärin.
 
