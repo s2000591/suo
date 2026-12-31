@@ -15,7 +15,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.17-security GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
-juce_add_plugin(Suo COMPANY_NAME "s2000591" PRODUCT_NAME "Suo" IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE
+juce_add_plugin(Suo COMPANY_NAME "Attic Workshop" PRODUCT_NAME "Suo" IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE
     PLUGIN_MANUFACTURER_CODE S2k5 PLUGIN_CODE Suo1 FORMATS VST3 Standalone VST3_CATEGORIES Instrument Synth)
 target_sources(Suo PRIVATE Source/Suo.cpp)
 target_compile_definitions(Suo PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
